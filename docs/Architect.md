@@ -1,7 +1,7 @@
 # EcommerceDemo Architecture
 
 > Status: Checkpoint 1 database foundation implemented.
-> Last updated: 2026-08-09.
+> Last updated: 2026-08-10.
 
 ## 1. Goal
 
@@ -241,7 +241,7 @@ commit, inventory idempotency, and transaction rollback.
 
 Verified on 2026-08-09 with Node `v26.0.0`, npm `11.12.1`, and SQLite `3.51.0`:
 
-```text
+```test
 npm run typecheck                                      passed
 npm test -- packages/database/src/database.test.ts     5 tests passed
 npm run db:migrate -- --database <temporary-file>      passed twice

@@ -35,8 +35,8 @@ Completion record (2026-08-09):
 - Verified typecheck and 5 repository integration tests.
 - Verified migration and seed commands twice against one fresh file database;
   `foreign_key_check` reported no rows and `integrity_check` reported `ok`.
-- Git commit remains pending because this repository has no HEAD and local Git
-  identity is not configured.
+- The design baseline was committed as `753a7f5`; the Checkpoint 1 implementation
+  was committed as `be60ca1` on `main`.
 
 ## Checkpoint 2 — Minimal commerce vertical slice
 
