@@ -1,0 +1,251 @@
+# EcommerceDemo Architecture
+
+> Status: Checkpoint 1 database foundation implemented.
+> Last updated: 2026-08-09.
+
+## 1. Goal
+
+Build a locally runnable, browser-accessible e-commerce demo for membership,
+products, ordering, custom bead-art services, consignment, storage, store
+verification, and notifications. The requirements baseline is
+[`feature_specs.tsv`](./feature_specs.tsv).
+
+## 2. Technology decisions
+
+### Backend
+
+- Node.js 24+ and TypeScript in strict mode.
+- Fastify for HTTP APIs.
+- Zod for request and domain-boundary validation.
+- Kysely with `better-sqlite3` for typed SQL and migrations.
+- SQLite for the demo database.
+- Pino for structured logging.
+- OpenAPI generated from route schemas.
+- HTTP-only session cookies for the browser demo.
+
+Application and domain code must not depend directly on Kysely. Persistence is
+accessed through repository and unit-of-work interfaces so a future PostgreSQL
+adapter can replace SQLite without changing use cases.
+
+### Frontend
+
+- React and TypeScript.
+- Vite for development and builds.
+- React Router for routing.
+- TanStack Query for server state.
+- React Hook Form and Zod for forms.
+- CSS Modules and CSS variables with a mobile-first layout.
+
+The first release is a responsive web application. WeChat-specific capabilities
+are represented by ports and local simulators rather than embedded in UI code.
+
+### Testing and quality
+
+- Vitest for unit and domain-rule tests.
+- Temporary isolated SQLite databases for repository integration tests.
+- Fastify `inject` for API tests.
+- Playwright for browser-level critical paths.
+- ESLint and Prettier for static checks and formatting.
+
+## 3. Planned repository layout
+
+```text
+apps/
+  api/                 Fastify server
+  web/                 React application
+packages/
+  domain/              Domain rules, values, and state transitions
+  application/         Use cases, ports, repository interfaces
+  database/            SQLite/Kysely adapter, migrations, seed data
+  contracts/           Shared API schemas and DTO types
+  testing/             Test data builders and fixtures
+data/                   Local SQLite database (not committed)
+docs/
+  Architect.md
+  implementation-plan.md
+  external-services.md
+  feature_specs.tsv
+```
+
+## 4. Bounded contexts
+
+1. **Identity & Membership** — authentication identities, member profile,
+   levels, addresses.
+2. **Catalog** — categories, products, variants, images, publication.
+3. **Inventory** — store stock, reservations, releases, movements.
+4. **Cart & Ordering** — carts, checkout, orders, item and price snapshots.
+5. **Billing & Benefits** — payments, refunds, balance, recharge, points,
+   coupons.
+6. **Custom Work** — custom-service catalog, pricing, acceptance, progress,
+   messages.
+7. **Consignment & Storage** — applications, review, settlement, withdrawal,
+   storage, renewal.
+8. **Fulfillment & Verification** — delivery, pickup, verification tokens and
+   audit records.
+9. **Notification** — message preferences, inbox, delivery, reliable outbox.
+
+## 5. Persistence model
+
+### Identity and membership
+
+- `members`
+- `auth_identities`
+- `member_levels`
+- `member_level_rules`
+- `member_addresses`
+- `stores`
+- `staff_accounts`
+
+### Catalog and inventory
+
+- `categories`
+- `products`
+- `product_variants`
+- `product_images`
+- `inventories`
+- `inventory_movements`
+- `favorites`
+- `reviews`
+- `restock_subscriptions`
+
+### Cart and orders
+
+- `carts`
+- `cart_items`
+- `orders`
+- `order_items`
+- `order_adjustments`
+- `order_status_history`
+- `order_address_snapshots`
+- `payments`
+- `refunds`
+- `shipments`
+- `shipment_events`
+- `after_sales`
+
+### Member assets and promotions
+
+- `balance_accounts`
+- `balance_ledger`
+- `point_accounts`
+- `point_ledger`
+- `coupon_definitions`
+- `member_coupons`
+- `recharge_orders`
+
+### Custom work
+
+- `custom_service_types`
+- `custom_pricing_rules`
+- `custom_orders`
+- `custom_order_options`
+- `custom_progress`
+- `custom_messages`
+- `custom_attachments`
+
+### Consignment and storage
+
+- `consignments`
+- `consignment_status_history`
+- `consignment_settlements`
+- `withdrawal_requests`
+- `storages`
+- `storage_renewals`
+- `storage_status_history`
+
+### Verification and notification
+
+- `verification_tokens`
+- `verification_logs`
+- `notifications`
+- `notification_preferences`
+- `outbox_events`
+
+## 6. Core data rules
+
+- Monetary values are integer minor units (fen); floating point is forbidden.
+- Orders retain item, address, price, discount, and benefit snapshots.
+- Balance and points use an account plus immutable ledger entries. Cached totals
+  and ledger inserts are updated in one transaction.
+- Inventory stores `on_hand` and `reserved`; available stock is derived as
+  `on_hand - reserved`. Checkout reserves, payment consumes, and cancellation or
+  timeout releases stock. Every change creates an inventory movement.
+- A single `orders` table represents commercial transactions. Specialized
+  custom-work data extends an order through `custom_orders`.
+- Order, custom-work, consignment, and storage state changes create immutable
+  history records and pass through domain transition services.
+- Order creation, payment/refund callbacks, recharge, benefit awards, inventory
+  movement, verification, and outbound delivery are idempotent and use unique
+  business/idempotency keys.
+- Orders, payments, ledgers, and verification logs are never physically deleted.
+  Configurable catalog records are archived. Personal information can be
+  anonymized without breaking the audit chain.
+
+## 7. Transaction boundaries
+
+- Checkout: create order, item snapshots, price adjustments, and stock
+  reservations atomically.
+- Payment callback: deduplicate callback, update payment/order, consume stock,
+  write balance/point effects, and enqueue notifications atomically.
+- Cancellation: validate transition, release reservations, write history, and
+  enqueue notification atomically.
+- Verification: consume one valid token once, update its target state, and write
+  a verification log atomically.
+
+## 8. External integrations
+
+All unavailable external APIs are accessed through application ports. Local
+simulators are used during the demo. The integration inventory and expected
+simulator behavior are recorded in [`external-services.md`](./external-services.md).
+
+## 9. Delivery strategy
+
+Development is database-first, checkpointed, and idempotent. The first vertical
+slice is member + catalog + inventory + cart + order + simulated payment. Later
+checkpoints add benefits, custom work, consignment/storage, verification, and
+notification breadth. See [`implementation-plan.md`](./implementation-plan.md).
+
+## 10. Checkpoint 1 implementation
+
+The repository is an npm workspace with strict TypeScript project references.
+`packages/application` owns persistence ports and has no Kysely or SQLite
+dependency. `packages/database` owns the Kysely/`better-sqlite3` adapter,
+migration runner, seed operation, repository implementations, and SQLite unit
+of work.
+
+The initial migration creates:
+
+- identity and membership: `member_levels`, `members`, `auth_identities`;
+- store and catalog: `stores`, `categories`, `products`, `product_variants`;
+- stock: `inventories`, `inventory_movements`;
+- commerce: `carts`, `cart_items`, `orders`, `order_items`, `payments`,
+  `order_status_history`;
+- reliable delivery: `outbox_events`.
+
+SQLite runs in WAL mode with foreign keys enabled and a busy timeout. Tables use
+STRICT mode. Constraints enforce integer minor-unit money, non-negative stock,
+`reserved <= on_hand`, valid lifecycle values, JSON payload validity, identity
+uniqueness, order amount arithmetic, and business-key uniqueness. Partial and
+composite indexes support active-cart, catalog, member-order, inventory,
+payment, status-history, and pending-outbox queries.
+
+The migration ledger makes schema migration repeatable. Seed data uses stable
+IDs and business keys with conflict handling, so reruns converge without
+duplicate members, identities, stock movements, or carts. Fixtures include four
+member levels, one demo member and identity, one store, one category, one
+published product, two variants, stock, and an active cart.
+
+Repository integration tests use isolated in-memory SQLite databases and cover
+empty migration, migration rerun, seed rerun, important constraints, repository
+commit, inventory idempotency, and transaction rollback.
+
+Verified on 2026-08-09 with Node `v26.0.0`, npm `11.12.1`, and SQLite `3.51.0`:
+
+```text
+npm run typecheck                                      passed
+npm test -- packages/database/src/database.test.ts     5 tests passed
+npm run db:migrate -- --database <temporary-file>      passed twice
+npm run db:seed -- --database <temporary-file>         passed twice
+PRAGMA foreign_key_check                               no violations
+PRAGMA integrity_check                                 ok
+```

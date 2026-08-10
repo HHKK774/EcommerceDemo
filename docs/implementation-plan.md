@@ -1,0 +1,103 @@
+# Implementation Plan
+
+> The current phase is **Checkpoint 1 complete**. The next phase is Checkpoint 2
+> and must begin in its own task after reviewing this checkpoint's interfaces.
+
+## Checkpoint 0 — Design baseline (complete)
+
+- Confirm TypeScript/Fastify/React/SQLite stack.
+- Define bounded contexts and shared domain language.
+- Define database-first persistence direction.
+- Inventory external services and simulator policy.
+
+Artifacts: `Architect.md`, `CONTEXT.md`, `external-services.md`, this plan.
+
+## Checkpoint 1 — Database foundation (complete)
+
+- Scaffold workspace and quality tooling.
+- Add migration runner and an idempotent seed command.
+- Implement member, catalog, variant, store, inventory, cart, order, order-item,
+  payment, status-history, and outbox tables.
+- Add indexes, foreign keys, checks, uniqueness, and money conventions.
+- Seed members, levels, stores, products, variants, stock, and demo identities.
+- Test migration from empty database, repeated seed execution, and repository
+  transaction rollback.
+
+Exit criterion: a fresh SQLite database can be created and seeded repeatedly,
+and repository integration tests pass.
+
+Completion record (2026-08-09):
+
+- Added npm/TypeScript workspace scaffolding and locked dependencies.
+- Added the initial 16-table business schema, migration ledger, constraints,
+  indexes, fixed seed fixtures, application repository ports, SQLite adapters,
+  and transactional unit of work.
+- Verified typecheck and 5 repository integration tests.
+- Verified migration and seed commands twice against one fresh file database;
+  `foreign_key_check` reported no rows and `integrity_check` reported `ok`.
+- Git commit remains pending because this repository has no HEAD and local Git
+  identity is not configured.
+
+## Checkpoint 2 — Minimal commerce vertical slice
+
+- Product list and detail APIs/pages.
+- Cart add, update, remove, and view.
+- Checkout with item/address/price snapshots.
+- Transactional stock reservation.
+- Simulated payment success, cancellation, and timeout release.
+- Order list and detail.
+
+Exit criterion: a browser user can browse, add to cart, place an order, complete
+a simulated payment, and observe correct order and stock state.
+
+## Checkpoint 3 — Membership and benefits
+
+- Simulated phone and WeChat identities.
+- Recharge and balance ledger.
+- Point earning, expiry, and redemption.
+- Member levels and configurable benefits.
+- Coupon definition, issue, selection, and consumption.
+
+Exit criterion: recharge and purchase effects are auditable and duplicate
+callbacks create no duplicate value.
+
+## Checkpoint 4 — Custom work
+
+- Service types and configurable price composition.
+- Custom requirements and attachments.
+- Store acceptance and maker assignment.
+- Production progress, messages, and requirement changes.
+- Pickup/shipping and custom-work after-sale rules.
+
+Exit criterion: one custom order completes from quote through delivery with a
+fully recorded progress trail.
+
+## Checkpoint 5 — Consignment, storage, and verification
+
+- Consignment review, listing, sale, commission, settlement, and withdrawal.
+- Storage review, credentials, expiry, renewal, pickup, and overdue handling.
+- Unique expiring verification tokens and audit logs.
+- Record export.
+
+Exit criterion: consignment and storage lifecycle tests cover success, expiry,
+duplicate verification, and rejected transitions.
+
+## Checkpoint 6 — Notifications and release quality
+
+- Transactional outbox processing.
+- Member inbox and marketing preferences.
+- Required expiry and state-change reminders.
+- Accessibility, responsive layouts, error recovery, performance and security
+  checks.
+- Operations and local-run documentation.
+
+Exit criterion: V1 critical flows pass API and browser tests and the documented
+local startup path works from a fresh checkout.
+
+## Idempotence rules
+
+- Migration and seed commands are safe to rerun.
+- Every external callback uses a unique business key.
+- Worker jobs claim durable records and tolerate retries.
+- Checkpoint completion is recorded in `Architect.md` with commands and verified
+  results; plans are not marked complete merely because files were created.
