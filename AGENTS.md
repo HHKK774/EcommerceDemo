@@ -2,7 +2,7 @@
 This repo aims to produce a web service with basic e-commerce features. The demo version should be able to start a server locally and access from the browser.
 
 # Current Project State
-- Checkpoint 3 (membership and benefits) is implemented and verified.
+- Checkpoint 4 (custom work / 代拼服务) is implemented and verified.
 - The agreed stack and persistence design are recorded in `./docs/Architect.md`.
 - Domain terminology is recorded in `./CONTEXT.md`.
 - External service simulators are tracked in `./docs/external-services.md`.
@@ -15,8 +15,11 @@ This repo aims to produce a web service with basic e-commerce features. The demo
   mobile-first React UI.
 - Checkpoint 3 adds simulated identities, auditable balance/point ledgers,
   recharge, levels, coupons, order benefit snapshots, and a minimum member UI.
-- The next phase is Checkpoint 4: custom work. Start it in a separate task and
-  reuse the commerce and member-benefit transaction/idempotency foundation.
+- Checkpoint 4 adds configurable custom-service pricing, requirement and fee
+  snapshots, store/maker workflow, sequenced progress, collaboration, delivery,
+  after-sales, deterministic integration simulators, APIs, and a minimum UI.
+- The next phase is Checkpoint 5: consignment, storage, and verification. Start
+  it in a separate task; do not fold it into Checkpoint 4 maintenance.
 
 # Development Environment and Commands
 - Required: Node.js 24+, npm, and SQLite. Verified with Node 26, npm 11, SQLite 3.51.

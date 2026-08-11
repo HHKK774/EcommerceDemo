@@ -1,7 +1,7 @@
 # Implementation Plan
 
-> The current phase is **Checkpoint 3 complete**. The next phase is Checkpoint 4
-> and must begin in its own task.
+> The current phase is **Checkpoint 4 complete**. Checkpoint 5 must begin in a
+> separate task and is not part of this phase.
 
 ## Checkpoint 0 — Design baseline (complete)
 
@@ -100,6 +100,21 @@ Completion record (2026-08-11):
 
 Exit criterion: one custom order completes from quote through delivery with a
 fully recorded progress trail.
+
+Completion record (2026-08-11):
+
+- Added database-first custom service, configurable pricing, order extension,
+  option/attachment snapshots, sequenced progress, messages, confirmed
+  requirement changes, delivery, staff assignment, and after-sale tables.
+- Added application ports and transactional SQLite adapters for quote/payment,
+  two-hour store acceptance, maker assignment, progress, collaboration,
+  pickup/shipping delivery, duplicate callbacks, and optimistic state changes.
+- Added full pre-acceptance refund, 30% production retention, and photo-backed
+  seven-day quality rework/refund records through the payment/refund simulator.
+- Added deterministic object-storage, logistics, and message simulators,
+  corresponding HTTP APIs, and a mobile-first Custom Work UI.
+- Verified an auditable quote-to-delivery path plus cancellation, quality,
+  requirement-change, migration/seed, API, and simulator retry behavior.
 
 ## Checkpoint 5 — Consignment, storage, and verification
 

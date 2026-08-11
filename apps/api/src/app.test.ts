@@ -1,5 +1,5 @@
-import { CommerceService, DemoAuthGateway, DemoPaymentGateway, MembershipService } from '@ecommerce/application';
-import { migrateToLatest, openDatabase, seedDatabase, SqliteUnitOfWork } from '@ecommerce/database';
+import { CommerceService,CustomWorkService,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoAuthGateway, DemoPaymentGateway, MembershipService } from '@ecommerce/application';
+import { migrateToLatest, openDatabase, seedDatabase,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork } from '@ecommerce/database';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Kysely } from 'kysely';
 import type { Database } from '@ecommerce/database';
@@ -12,7 +12,8 @@ describe('commerce HTTP API', () => {
     db = openDatabase({ filename: ':memory:' });
     await migrateToLatest(db); await seedDatabase(db);
     const unitOfWork=new SqliteUnitOfWork(db); const paymentGateway=new DemoPaymentGateway(); const now=()=>new Date('2026-08-10T10:00:00.000Z');
-    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),now}));
+    const storage=new DemoObjectStorage();
+    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),now}),new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,storage),paymentGateway,objectStorage:storage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway(),now}));
   });
   afterEach(async () => { await app.close(); await db.destroy(); });
 
@@ -63,6 +64,14 @@ describe('commerce HTTP API', () => {
     expect(redeemed.statusCode).toBe(200); expect(redeemed.json()).toMatchObject({balanceMinor:10100,points:0});
     const member=await app.inject({method:'GET',url:'/api/member'});
     expect(member.json()).toMatchObject({member:{level:{code:'silver'}},balanceMinor:10100});
+  });
+
+  it('exposes the custom quote through delivery audit path',async()=>{
+    expect((await app.inject({method:'GET',url:'/api/custom-services'})).json()).toHaveLength(5);
+    const created=await app.inject({method:'POST',url:'/api/custom-orders',payload:{serviceTypeId:'custom-gift',requirement:{subject:'小熊',card:'生日快乐'},selections:{base_size:'small',difficulty:'standard',rush:'normal',packaging:'gift',design:'none',shipping:'pickup'},deliveryMethod:'pickup',attachmentKeys:['api/reference.jpg'],idempotencyKey:'api-custom-create'}});expect(created.statusCode).toBe(201);const id=created.json().id as string;
+    expect((await app.inject({method:'POST',url:`/api/custom-orders/${id}/pay`,payload:{idempotencyKey:'api-custom-pay'}})).json().status).toBe('pending_acceptance');
+    expect((await app.inject({method:'POST',url:`/api/custom-orders/${id}/accept`,payload:{idempotencyKey:'api-custom-accept'}})).json().maker.name).toBe('拼豆师小林');
+    await app.inject({method:'POST',url:`/api/custom-orders/${id}/progress`,payload:{to:'completed',note:'完成',attachmentKeys:['api/final.jpg'],idempotencyKey:'api-complete'}});await app.inject({method:'POST',url:`/api/custom-orders/${id}/progress`,payload:{to:'awaiting_delivery',note:'待自取',idempotencyKey:'api-awaiting'}});await app.inject({method:'POST',url:`/api/custom-orders/${id}/delivery`,payload:{idempotencyKey:'api-delivery'}});const delivered=await app.inject({method:'POST',url:`/api/custom-orders/${id}/deliver`,payload:{callbackKey:'api-pickup'}});expect(delivered.json()).toMatchObject({status:'delivered',delivery:{method:'pickup',status:'delivered'}});
   });
 
 });

@@ -79,6 +79,37 @@ The custom bead-art details attached to an Order, including requirements,
 pricing options, acceptance, production progress, and customer communication.
 It is not a separate commercial order system.
 
+## Custom Service Type
+
+A configurable offer for custom work. Its active Pricing Rules define selectable
+size, difficulty, rush, packaging, design, and delivery charges.
+
+## Custom Price Snapshot
+
+The immutable set of selected pricing components copied onto a Custom Order at
+quote time. Later configuration changes do not rewrite an existing quote.
+
+## Custom Progress Entry
+
+An immutable, per-order sequenced record of a Custom Order transition, actor,
+note, attachments, and idempotency key. The cached current state and the next
+Progress Entry change in one transaction.
+
+## Requirement Change
+
+A proposed replacement requirement and frozen price delta. It is applied only
+after both the Member and Store confirm it; the record remains in the audit trail.
+
+## Custom Delivery
+
+The pickup or shipping handoff attached to a Custom Order. Shipping retains the
+carrier, tracking number, and latest simulator event snapshot.
+
+## Custom After-Sale
+
+An auditable custom-work cancellation, quality rework, or quality refund. It
+freezes the applicable rule, retained service fee, refund, and evidence list.
+
 ## Consignment
 
 A Member's request for a Store to sell a completed item. It tracks review,

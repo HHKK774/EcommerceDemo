@@ -187,6 +187,7 @@ export interface UnitOfWork {
 
 export interface PaymentGateway {
   confirmSuccess(input: { orderId: Id; orderNumber: string; amountMinor: number; currency: string; idempotencyKey: string }): Promise<{ providerPaymentId: string }>;
+  refund(input:{orderId:Id;amountMinor:number;currency:string;idempotencyKey:string}):Promise<{providerRefundId:string}>;
 }
 export interface AuthGateway {
   phoneSubject(input: { phone: string; code: string }): Promise<string>;

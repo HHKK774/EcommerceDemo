@@ -1,6 +1,6 @@
 # EcommerceDemo Architecture
 
-> Status: Checkpoint 3 membership and benefits implemented.
+> Status: Checkpoint 4 custom work implemented.
 > Last updated: 2026-08-11.
 
 ## 1. Goal
@@ -387,4 +387,112 @@ PRAGMA integrity_check                             ok
 npm run typecheck                                  passed
 npm test                                           26 tests passed
 npm run build                                      passed
+```
+
+## 13. Checkpoint 4 design — custom work
+
+> Design recorded before implementation on 2026-08-11.
+
+Checkpoint 4 implements one auditable custom-work vertical slice on top of the
+existing commerce, membership, transaction, ledger, and idempotency foundation.
+The generic `orders` row remains the commercial aggregate and owns payment and
+member-benefit snapshots. A `custom_orders` row extends it with the requirement,
+fulfillment choice, store acceptance, maker assignment, and current custom-work
+state. Custom work does not reserve catalog inventory in this checkpoint.
+
+### Database-first model
+
+- `custom_service_types` stores configurable service metadata and acceptance
+  limits. Seed fixtures cover basic, materials-included, bespoke, expedited,
+  and gift services.
+- `custom_pricing_rules` stores effective, archivable integer-fen charges for
+  base size, difficulty, expedited cycle, packaging, design, and shipping.
+- `custom_orders` stores structured requirements, delivery/address snapshots,
+  acceptance deadline, assigned staff, and optimistic version.
+- `custom_order_options` freezes every selected option and its quoted amount.
+  The sum of these rows minus the frozen member discount equals the generic
+  order total.
+- `custom_attachments` stores immutable object references and image metadata;
+  binary data remains behind `ObjectStorage`.
+- `custom_progress` is the immutable lifecycle trail. The current state is also
+  cached on `custom_orders` and changed by compare-and-update in the same
+  transaction.
+- `custom_messages` records member/store/maker messages and optional attachment
+  references.
+- `custom_requirement_changes` records proposed requirement snapshots, price
+  deltas, and explicit member/store confirmation before application.
+- `custom_deliveries` stores pickup or shipment state and a logistics snapshot.
+- `custom_after_sales` records cancellation, quality rework, and quality refund
+  decisions with a frozen fee/refund calculation.
+
+Foreign keys, checks, unique business keys, and partial indexes enforce money,
+state, ordering, attachment ownership, one active delivery, and callback retry
+rules. Migrations and stable fixture seeds remain repeatable.
+
+### Lifecycle and transaction boundaries
+
+The custom lifecycle is `quoted -> pending_payment -> pending_acceptance ->
+in_production -> completed -> awaiting_delivery -> delivered`, with controlled
+`cancelled` and `after_sale` branches. Quote creation atomically freezes pricing,
+requirements, options, the generic order, pending payment, and initial progress.
+The existing payment simulator confirms payment; the custom callback then moves
+the aggregate to `pending_acceptance` exactly once. Acceptance atomically checks
+the two-hour deadline, assigns the seeded maker, records progress, and emits an
+outbox event. Progress updates, requirement changes, delivery callbacks, and
+after-sale decisions each use a caller business key and an optimistic version or
+unique constraint so duplicate and concurrent operations converge.
+
+Cancellation before acceptance refunds the full paid amount. Cancellation while
+in production retains 30% of the service amount. After completion, only a
+photo-backed quality claim opened within seven days can request a free rework or
+refund. Every decision stores the rule, retained fee, refund amount, evidence,
+and status trail.
+
+### Ports, simulators, API, and UI
+
+`CustomWorkService` depends only on a custom-work unit-of-work/repository port,
+the existing payment contract, and new `ObjectStorage`, `LogisticsGateway`, and
+`MessageGateway` ports. SQLite implements persistence and local deterministic
+simulators provide stable object URLs, shipment events, and recorded messages
+without network calls.
+
+The API and mobile-first UI cover service discovery, transparent quote creation,
+payment, store acceptance/maker assignment, progress photos, messages,
+requirement changes, pickup or shipping delivery, tracking, and after-sale
+records. Checkpoint 5 consignment, storage, and generic verification-token work
+remain outside this phase.
+
+### Checkpoint 4 completion
+
+Migration `003_custom_work` implements service/pricing configuration, staff,
+custom-order extension, immutable option and attachment snapshots, sequenced
+progress, messages, confirmed requirement changes, delivery, and after-sale
+records. `CustomWorkService` owns the application workflow through ports;
+`SqliteCustomWorkUnitOfWork` supplies transactional persistence, while local
+object-storage, logistics, message, payment, and refund simulators provide
+deterministic external behavior.
+
+The completed vertical slice quotes a six-component price, snapshots the member
+discount, pays, enforces the configured acceptance window, assigns a maker,
+records production and communication, confirms requirement changes, ships or
+prepares pickup, consumes an idempotent delivery callback, and records quality
+after-sale evidence. Duplicate commands and callbacks converge through unique
+business keys and compare-and-update transitions. Checkpoint 5 transfer and
+verification behavior was not started.
+
+Verified on 2026-08-11 with Node `v26.0.0`, npm `11.12.1`, and SQLite `3.51.0`:
+
+```test
+fresh file migration twice                         passed
+fresh file seed twice                              passed
+PRAGMA foreign_key_check                           no violations
+PRAGMA integrity_check                             ok
+custom fixtures                                    5 services / 12 prices / 2 staff
+npm run typecheck                                  passed
+npm test                                           31 tests passed
+npm run build                                      passed
+npm audit --omit=dev --audit-level=high            0 vulnerabilities
+production /api/health                             {"ok":true}
+production /api/custom-services                    5 seeded services
+production /                                       built React HTML served
 ```

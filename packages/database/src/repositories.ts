@@ -172,7 +172,7 @@ class SqliteOrderRepository implements OrderRepository {
   private async writeOutbox(orderId: string, eventType: string, key: string) { await this.db.insertInto('outbox_events').values({ id: crypto.randomUUID(), aggregate_type: 'order', aggregate_id: orderId, event_type: eventType, payload_json: JSON.stringify({ orderId }), claimed_at: null, published_at: null, attempts: 0, idempotency_key: key, last_error: null }).onConflict((oc) => oc.column('idempotency_key').doNothing()).execute(); }
 }
 
-class SqliteBenefitsRepository implements BenefitsRepository {
+export class SqliteBenefitsRepository implements BenefitsRepository {
   constructor(private readonly db: Executor) {}
 
   async overview(memberId: string, now: string): Promise<MemberBenefitSnapshot> {

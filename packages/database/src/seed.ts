@@ -36,5 +36,30 @@ export async function seedDatabase(db: Kysely<Database>): Promise<void> {
       { id:'coupon-silver-10',code:'SILVER10',name:'白银满 100 减 10',amount_minor:1000,minimum_spend_minor:10000,minimum_level_rank:1,validity_days:30,status:'active',created_at:now,updated_at:now },
     ]).onConflict((oc)=>oc.column('id').doUpdateSet((eb)=>({name:eb.ref('excluded.name'),amount_minor:eb.ref('excluded.amount_minor'),minimum_spend_minor:eb.ref('excluded.minimum_spend_minor'),minimum_level_rank:eb.ref('excluded.minimum_level_rank'),validity_days:eb.ref('excluded.validity_days'),status:eb.ref('excluded.status'),updated_at:now}))).execute();
     await trx.insertInto('member_coupons').values({id:'member-coupon-welcome',definition_id:'coupon-new-member-5',member_id:'member-demo',status:'available',issued_by:'registration',issue_business_key:'seed:coupon:welcome',valid_from:now,expires_at:'2099-12-31T23:59:59.999Z',reserved_order_id:null,used_order_id:null,used_at:null,created_at:now,updated_at:now}).onConflict((oc)=>oc.column('issue_business_key').doNothing()).execute();
+    await trx.insertInto('staff_accounts').values([
+      {id:'staff-manager-main',store_id:'store-main',code:'MANAGER-01',display_name:'演示店长',role:'manager',status:'active',created_at:now,updated_at:now},
+      {id:'staff-maker-lin',store_id:'store-main',code:'MAKER-01',display_name:'拼豆师小林',role:'maker',status:'active',created_at:now,updated_at:now},
+    ]).onConflict((oc)=>oc.column('id').doUpdateSet((eb)=>({display_name:eb.ref('excluded.display_name'),status:eb.ref('excluded.status'),updated_at:now}))).execute();
+    await trx.insertInto('custom_service_types').values([
+      {id:'custom-basic',code:'basic',name:'基础代拼',description:'按图制作，适合标准尺寸',requires_design_confirmation:0,acceptance_minutes:120,status:'active',sort_order:10,created_at:now,updated_at:now},
+      {id:'custom-materials',code:'materials',name:'材料＋代拼',description:'包含材料选配与制作',requires_design_confirmation:0,acceptance_minutes:120,status:'active',sort_order:20,created_at:now,updated_at:now},
+      {id:'custom-bespoke',code:'bespoke',name:'定制代拼',description:'设计师确认图纸后制作',requires_design_confirmation:1,acceptance_minutes:120,status:'active',sort_order:30,created_at:now,updated_at:now},
+      {id:'custom-rush',code:'rush',name:'加急代拼',description:'配置化交付周期与加急费',requires_design_confirmation:0,acceptance_minutes:120,status:'active',sort_order:40,created_at:now,updated_at:now},
+      {id:'custom-gift',code:'gift',name:'送礼代拼',description:'可选礼盒、包装与贺卡',requires_design_confirmation:0,acceptance_minutes:120,status:'active',sort_order:50,created_at:now,updated_at:now},
+    ]).onConflict((oc)=>oc.column('id').doUpdateSet((eb)=>({name:eb.ref('excluded.name'),description:eb.ref('excluded.description'),requires_design_confirmation:eb.ref('excluded.requires_design_confirmation'),acceptance_minutes:eb.ref('excluded.acceptance_minutes'),status:eb.ref('excluded.status'),sort_order:eb.ref('excluded.sort_order'),updated_at:now}))).execute();
+    await trx.insertInto('custom_pricing_rules').values([
+      {id:'price-size-small',service_type_id:null,component:'base_size',option_code:'small',label:'小尺寸基础费',amount_minor:6000,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-size-medium',service_type_id:null,component:'base_size',option_code:'medium',label:'中尺寸基础费',amount_minor:10000,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-difficulty-standard',service_type_id:null,component:'difficulty',option_code:'standard',label:'标准难度',amount_minor:0,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-difficulty-complex',service_type_id:null,component:'difficulty',option_code:'complex',label:'复杂图案费',amount_minor:3000,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-rush-normal',service_type_id:null,component:'rush',option_code:'normal',label:'标准周期',amount_minor:0,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-rush-48h',service_type_id:null,component:'rush',option_code:'48h',label:'48 小时加急',amount_minor:2500,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-packaging-basic',service_type_id:null,component:'packaging',option_code:'basic',label:'基础包装',amount_minor:0,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-packaging-gift',service_type_id:null,component:'packaging',option_code:'gift',label:'礼盒包装',amount_minor:1800,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-design-none',service_type_id:null,component:'design',option_code:'none',label:'按图制作',amount_minor:0,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-design-custom',service_type_id:null,component:'design',option_code:'custom',label:'定制设计费',amount_minor:2200,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-shipping-pickup',service_type_id:null,component:'shipping',option_code:'pickup',label:'门店自取',amount_minor:0,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+      {id:'price-shipping-sf',service_type_id:null,component:'shipping',option_code:'sf',label:'顺丰邮寄',amount_minor:1200,status:'active',effective_from:now,effective_to:null,created_at:now,updated_at:now},
+    ]).onConflict((oc)=>oc.column('id').doUpdateSet((eb)=>({label:eb.ref('excluded.label'),amount_minor:eb.ref('excluded.amount_minor'),status:eb.ref('excluded.status'),updated_at:now}))).execute();
   });
 }
