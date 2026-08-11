@@ -35,6 +35,17 @@ or released by cancellation or payment timeout.
 The commercial transaction created by one checkout. It owns immutable item and
 price snapshots and progresses through controlled status transitions.
 
+## Pending Payment
+
+An Order state entered by checkout. Its stock is reserved until simulated or
+provider-confirmed payment succeeds, the Member cancels, or the 15-minute
+payment deadline expires.
+
+## Payment Callback Key
+
+The caller-provided idempotency key for one payment outcome. Reusing it returns
+the existing outcome and must not consume inventory or advance an Order twice.
+
 ## Custom Order
 
 The custom bead-art details attached to an Order, including requirements,
@@ -70,4 +81,3 @@ work delivery, or consignment/storage retrieval.
 
 A message addressed to a Member. System notifications are mandatory; marketing
 delivery respects the Member's preference.
-

@@ -1,7 +1,7 @@
 # Implementation Plan
 
-> The current phase is **Checkpoint 1 complete**. The next phase is Checkpoint 2
-> and must begin in its own task after reviewing this checkpoint's interfaces.
+> The current phase is **Checkpoint 2 complete**. The next phase is Checkpoint 3
+> and must begin in its own task after reviewing the commerce interfaces.
 
 ## Checkpoint 0 — Design baseline (complete)
 
@@ -38,7 +38,7 @@ Completion record (2026-08-09):
 - The design baseline was committed as `753a7f5`; the Checkpoint 1 implementation
   was committed as `be60ca1` on `main`.
 
-## Checkpoint 2 — Minimal commerce vertical slice
+## Checkpoint 2 — Minimal commerce vertical slice (complete)
 
 - Product list and detail APIs/pages.
 - Cart add, update, remove, and view.
@@ -49,6 +49,18 @@ Completion record (2026-08-09):
 
 Exit criterion: a browser user can browse, add to cart, place an order, complete
 a simulated payment, and observe correct order and stock state.
+
+Completion record (2026-08-10):
+
+- Added domain state/money rules, application commerce use cases and ports,
+  SQLite cart/order adapters, and a deterministic payment simulator.
+- Added product list/detail, cart CRUD, idempotent checkout, payment,
+  cancellation, timeout processing, and order list/detail HTTP APIs.
+- Added a responsive React/Vite UI and local development/production startup.
+- Verified snapshots, reservation/consumption/release, state transitions,
+  rollback behavior, timeout and callback idempotency in 15 automated tests.
+- Verified typecheck, production build, actual local HTTP health/catalog routes,
+  and serving the built browser entry point.
 
 ## Checkpoint 3 — Membership and benefits
 

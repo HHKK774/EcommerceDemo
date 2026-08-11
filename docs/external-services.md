@@ -1,7 +1,7 @@
 # External Service Inventory
 
-> Status: planned integration inventory. Checkpoint 1 introduced no external
-> service ports or simulators; they are added with the checkpoints that need them.
+> Status: integration inventory. Checkpoint 2 implements the local payment
+> simulator; remaining integrations are planned for later checkpoints.
 
 External systems will be isolated behind application ports. Until a real service
 is configured, the local demo will use deterministic simulators and record calls
@@ -11,7 +11,7 @@ for inspection.
 |---|---|---|
 | WeChat sign-in | `AuthGateway` | Accepts a fixture code and returns a stable fixture OpenID/profile |
 | SMS verification | `SmsGateway` | Stores a five-minute code in the local database and writes delivery to logs |
-| WeChat/Alipay payment | `PaymentGateway` | Creates a local payment session and exposes explicit success/failure callbacks |
+| WeChat/Alipay payment | `PaymentGateway` | **Implemented for local demo:** `DemoPaymentGateway.confirmSuccess` returns a deterministic provider payment ID per idempotency key and records first-time calls in memory; the API exposes an explicit success action |
 | Refund | `PaymentGateway` | Creates an idempotent simulated refund against a successful payment |
 | Logistics | `LogisticsGateway` | Returns seeded tracking events for a fixture tracking number |
 | WeChat notification | `MessageGateway` | Records delivery attempts and marks them delivered unless failure is requested |
@@ -22,3 +22,12 @@ for inspection.
 Simulator configuration must be visibly labeled as local/demo configuration.
 Business use cases will depend only on ports so production adapters can be
 introduced without changing domain behavior.
+
+## Implemented simulator notes
+
+`DemoPaymentGateway` is intentionally local/demo-only. It performs no network
+request and stores no credentials. Repeating a callback idempotency key returns
+the same provider payment ID. The application then atomically marks the payment
+successful, transitions the order, consumes reserved stock, and emits an outbox
+event. A future WeChat or Alipay adapter must preserve this contract and pass
+verified provider callbacks into the same application use case.

@@ -1,0 +1,13 @@
+{
+  "name": "@ecommerce/api",
+  "private": true,
+  "type": "module",
+  "exports": "./dist/app.js",
+  "dependencies": {
+    "@ecommerce/application": "*",
+    "@ecommerce/database": "*",
+    "@fastify/static": "10.1.3",
+    "fastify": "5.11.3",
+    "zod": "4.1.12"
+  }
+}

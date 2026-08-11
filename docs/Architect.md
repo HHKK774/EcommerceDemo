@@ -1,6 +1,6 @@
 # EcommerceDemo Architecture
 
-> Status: Checkpoint 1 database foundation implemented.
+> Status: Checkpoint 2 minimal commerce vertical slice implemented.
 > Last updated: 2026-08-10.
 
 ## 1. Goal
@@ -248,4 +248,69 @@ npm run db:migrate -- --database <temporary-file>      passed twice
 npm run db:seed -- --database <temporary-file>         passed twice
 PRAGMA foreign_key_check                               no violations
 PRAGMA integrity_check                                 ok
+```
+
+## 11. Checkpoint 2 implementation
+
+Checkpoint 2 reuses the Checkpoint 1 schema without a new migration: the
+database-first review confirmed that the existing cart, order, order-item,
+payment, status-history, inventory-movement, and outbox tables already contain
+the required snapshot, lifecycle, expiry, and idempotency fields.
+
+### Module and use-case boundaries
+
+- `packages/domain` owns integer-money validation and the allowed order state
+  transition graph.
+- `packages/application` owns `CommerceService`, database-independent commerce
+  repository/UoW ports, and the `PaymentGateway` port.
+- `packages/database` implements the ports with Kysely/SQLite. Every checkout,
+  payment, cancellation, or timeout transition is executed in a transaction.
+- `apps/api` validates HTTP input with Zod, maps use-case errors to HTTP status
+  codes, runs the timeout sweep every minute, and serves the built web app.
+- `apps/web` is a responsive React/Vite browser UI for catalog, product detail,
+  cart, checkout, order list/detail, simulated payment, and cancellation.
+
+The current API uses the fixed seeded demo member and store until the identity
+checkpoint introduces sessions:
+
+```text
+GET    /api/products
+GET    /api/products/:id
+GET    /api/cart
+POST   /api/cart/items
+PATCH  /api/cart/items/:id
+DELETE /api/cart/items/:id
+POST   /api/checkout
+GET    /api/orders
+GET    /api/orders/:id
+POST   /api/orders/:id/pay
+POST   /api/orders/:id/cancel
+POST   /api/maintenance/expire-orders
+```
+
+### Lifecycle, stock, and idempotency
+
+Checkout copies SKU, display name, unit price, quantity, line total, metadata,
+and delivery address into immutable order snapshots. It creates a pending demo
+payment and reserves stock (`reserved += quantity`) before converting the cart.
+The order expires after 15 minutes.
+
+Simulated payment success moves `pending_payment -> paid` and consumes the
+reservation (`on_hand -= quantity`, `reserved -= quantity`). Member cancellation
+and the timeout sweep move `pending_payment -> cancelled` and release it
+(`reserved -= quantity`). Each inventory mutation has a unique business key;
+checkout and state history use unique idempotency keys; retries return the
+already-created or already-transitioned record without repeating stock changes.
+State changes also enqueue idempotent outbox records for later notification work.
+
+Verified on 2026-08-10 with Node `v26.0.0`, npm `11.12.1`, and SQLite `3.51.0`:
+
+```test
+npm run typecheck                     passed
+npm test                              15 tests passed
+npm run build                         passed
+npm audit --omit=dev --audit-level=high  0 vulnerabilities
+production server /api/health         {"ok":true}
+production server /                   built React HTML served
+production server /api/products       seeded product and live stock returned
 ```

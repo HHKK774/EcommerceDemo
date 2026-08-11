@@ -3,11 +3,14 @@
   "private": true,
   "type": "module",
   "workspaces": [
-    "packages/*"
+    "packages/*",
+    "apps/*"
   ],
   "scripts": {
-    "build": "tsc -b",
-    "typecheck": "tsc -b --pretty false",
+    "build": "npm run typecheck && npm run build -w @ecommerce/web",
+    "dev": "node --import tsx scripts/dev.ts",
+    "start": "node apps/api/dist/server.js",
+    "typecheck": "tsc -b --pretty false && npm run typecheck -w @ecommerce/web",
     "test": "vitest run",
     "db:migrate": "node --import tsx packages/database/src/cli/migrate.ts",
     "db:seed": "node --import tsx packages/database/src/cli/seed.ts"
@@ -16,14 +19,23 @@
     "node": ">=24"
   },
   "dependencies": {
+    "@fastify/static": "^10.1.3",
     "better-sqlite3": "13.0.3",
-    "kysely": "0.29.5"
+    "fastify": "^5.11.3",
+    "kysely": "0.29.5",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "zod": "^4.1.12"
   },
   "devDependencies": {
     "@types/better-sqlite3": "9.6.0",
     "@types/node": "26.2.0",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^5.0.4",
     "tsx": "4.23.12",
     "typescript": "7.0.2",
+    "vite": "^7.3.6",
     "vitest": "4.1.10"
   }
 }
