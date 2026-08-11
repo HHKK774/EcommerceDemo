@@ -293,12 +293,15 @@ POST   /api/maintenance/expire-orders
 Checkout copies SKU, display name, unit price, quantity, line total, metadata,
 and delivery address into immutable order snapshots. It creates a pending demo
 payment and reserves stock (`reserved += quantity`) before converting the cart.
-The order expires after 15 minutes.
+After the order snapshot succeeds, the converted cart's `cart_items` are cleared;
+the order items are the durable purchase snapshot. The order expires after 15
+minutes.
 
 Simulated payment success moves `pending_payment -> paid` and consumes the
 reservation (`on_hand -= quantity`, `reserved -= quantity`). Member cancellation
 and the timeout sweep move `pending_payment -> cancelled` and release it
-(`reserved -= quantity`). Each inventory mutation has a unique business key;
+(`reserved -= quantity`). Cancellation also clears any source-cart rows retained
+by older demo builds. Each inventory mutation has a unique business key;
 checkout and state history use unique idempotency keys; retries return the
 already-created or already-transitioned record without repeating stock changes.
 State changes also enqueue idempotent outbox records for later notification work.
@@ -307,7 +310,7 @@ Verified on 2026-08-10 with Node `v26.0.0`, npm `11.12.1`, and SQLite `3.51.0`:
 
 ```test
 npm run typecheck                     passed
-npm test                              15 tests passed
+npm test                              17 tests passed
 npm run build                         passed
 npm audit --omit=dev --audit-level=high  0 vulnerabilities
 production server /api/health         {"ok":true}

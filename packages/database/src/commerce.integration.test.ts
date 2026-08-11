@@ -47,6 +47,7 @@ describe('minimal commerce vertical slice', () => {
     expect(repeated.shippingAddress).toEqual(address);
     expect(await createRepositoryContext(db).inventory.find('store-main','variant-starter-small')).toMatchObject({ onHand: 25, reserved: 2, version: 1 });
     expect(await db.selectFrom('orders').select(({ fn }) => fn.countAll<number>().as('count')).executeTakeFirstOrThrow()).toEqual({ count: 1 });
+    expect(await db.selectFrom('cart_items').selectAll().execute()).toHaveLength(0);
   });
 
   it('consumes reserved stock once after simulated payment success', async () => {
@@ -63,10 +64,14 @@ describe('minimal commerce vertical slice', () => {
   it('releases reservations once on member cancellation', async () => {
     await service.addCartItem('member-demo','variant-starter-large',3);
     const order = await service.checkout({ memberId: 'member-demo', storeId: 'store-main', address, idempotencyKey: 'checkout-cancel' });
+    const convertedCart = await db.selectFrom('orders').select('cart_id').where('id','=',order.id).executeTakeFirstOrThrow();
+    await db.insertInto('cart_items').values({ id:'legacy-converted-item',cart_id:convertedCart.cart_id!,variant_id:'variant-starter-large',quantity:3 }).execute();
     await service.cancel('member-demo',order.id,'cancel-1');
+    await db.insertInto('cart_items').values({ id:'legacy-after-cancel',cart_id:convertedCart.cart_id!,variant_id:'variant-starter-large',quantity:3 }).execute();
     const repeated = await service.cancel('member-demo',order.id,'cancel-1');
     expect(repeated.status).toBe('cancelled');
     expect(await createRepositoryContext(db).inventory.find('store-main','variant-starter-large')).toMatchObject({ onHand: 10, reserved: 0, version: 2 });
+    expect(await db.selectFrom('cart_items').selectAll().execute()).toHaveLength(0);
   });
 
   it('cancels expired pending orders and releases stock', async () => {

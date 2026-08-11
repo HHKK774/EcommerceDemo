@@ -1,5 +1,6 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { api } from './api.js';
 import './styles.css';
 
 type Variant = { id: string; name: string; sku: string; priceMinor: number; compareAtMinor: number | null; available: number };
@@ -10,13 +11,6 @@ type Page = 'catalog' | 'cart' | 'orders';
 
 const money = (minor: number) => new Intl.NumberFormat('zh-CN',{ style:'currency',currency:'CNY' }).format(minor / 100);
 const statusName: Record<string,string> = { pending_payment:'待支付', paid:'已支付', cancelled:'已取消' };
-
-async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(path, { ...init, headers: { 'content-type':'application/json', ...init?.headers } });
-  const body = await response.json() as T & { message?: string };
-  if (!response.ok) throw new Error(body.message ?? '操作失败，请稍后重试');
-  return body;
-}
 
 function App() {
   const [page,setPage] = useState<Page>('catalog');
@@ -66,7 +60,7 @@ function App() {
         <div className="variants">{detail.variants.map((variant) => <div key={variant.id}><div><b>{variant.name}</b><small>{variant.sku} · {variant.available > 5 ? `库存 ${variant.available}` : variant.available > 0 ? `仅余 ${variant.available}` : '已售罄'}</small></div><strong>{money(variant.priceMinor)}</strong><button disabled={busy || variant.available === 0} onClick={() => void add(variant.id)}>加入购物车</button></div>)}</div>
       </section>}
       {page === 'cart' && <section><div className="section-title"><h2>购物车</h2><span>{cart.items.length} 种商品</span></div>
-        {cart.items.length === 0 ? <Empty text="购物车还是空的" action={() => setPage('catalog')}/> : <><div className="list">{cart.items.map((item) => <article className="line" key={item.id}><div className="thumb">✦</div><div><h3>{item.productName}</h3><p>{item.variantName} · 可售 {item.available}</p><strong>{money(item.lineTotalMinor)}</strong></div><div className="quantity"><button disabled={busy || item.quantity === 1} onClick={() => void act(() => api(`/api/cart/items/${item.id}`,{method:'PATCH',body:JSON.stringify({quantity:item.quantity-1})}),'数量已更新')}>−</button><span>{item.quantity}</span><button disabled={busy || item.quantity >= item.available} onClick={() => void act(() => api(`/api/cart/items/${item.id}`,{method:'PATCH',body:JSON.stringify({quantity:item.quantity+1})}),'数量已更新')}>+</button><button className="remove" onClick={() => void act(() => api(`/api/cart/items/${item.id}`,{method:'DELETE'}),'已移除')}>移除</button></div></article>)}</div>
+        {cart.items.length === 0 ? <Empty text="购物车还是空的" action={() => setPage('catalog')}/> : <><div className="list">{cart.items.map((item) => <article className="line" key={item.id}><div className="thumb">✦</div><div><h3>{item.productName}</h3><p>{item.variantName} · 可售 {item.available}</p><strong>{money(item.lineTotalMinor)}</strong></div><div className="quantity"><button disabled={busy || item.quantity === 1} onClick={() => void act(() => api(`/api/cart/items/${item.id}`,{method:'PATCH',body:JSON.stringify({quantity:item.quantity-1})}),'数量已更新')}>−</button><span>{item.quantity}</span><button disabled={busy || item.quantity >= item.available} onClick={() => void act(() => api(`/api/cart/items/${item.id}`,{method:'PATCH',body:JSON.stringify({quantity:item.quantity+1})}),'数量已更新')}>+</button><button className="remove" disabled={busy} aria-label={`移除${item.productName} ${item.variantName}`} onClick={() => void act(() => api(`/api/cart/items/${item.id}`,{method:'DELETE'}),'已移除')}>移除</button></div></article>)}</div>
         <aside className="summary"><span>商品合计</span><strong>{money(cart.subtotalMinor)}</strong><p>演示地址：上海市演示路 1 号</p><button disabled={busy} onClick={() => void checkout()}>提交订单</button></aside></>}
       </section>}
       {page === 'orders' && !orderDetail && <section><div className="section-title"><h2>我的订单</h2><span>{orders.length} 笔</span></div>{orders.length === 0 ? <Empty text="还没有订单" action={() => setPage('catalog')}/> : <div className="list">{orders.map((order) => <button className="order-card" key={order.id} onClick={() => setOrderDetail(order)}><span>{statusName[order.status] ?? order.status}</span><b>{order.orderNumber}</b><small>{order.items.map((item) => item.nameSnapshot).join('、')}</small><strong>{money(order.totalMinor)} →</strong></button>)}</div>}</section>}

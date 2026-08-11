@@ -37,4 +37,18 @@ describe('commerce HTTP API', () => {
     expect(response.statusCode).toBe(409);
     expect(response.json()).toMatchObject({ error:'OUT_OF_STOCK' });
   });
+
+  it('removes the selected cart item from the response and SQLite', async () => {
+    const added = await app.inject({ method:'POST',url:'/api/cart/items',payload:{ variantId:'variant-starter-small',quantity:2 } });
+    const itemId = added.json().items[0].id as string;
+
+    const removed = await app.inject({ method:'DELETE',url:`/api/cart/items/${itemId}` });
+
+    expect(removed.statusCode).toBe(200);
+    expect(removed.json()).toMatchObject({ items:[],subtotalMinor:0 });
+    expect(await db.selectFrom('cart_items').selectAll().where('id','=',itemId).executeTakeFirst()).toBeUndefined();
+    expect(await db.selectFrom('carts').select(['status']).where('member_id','=','member-demo').executeTakeFirstOrThrow()).toEqual({ status:'active' });
+    expect(await db.selectFrom('inventories').select(['on_hand','reserved']).where('store_id','=','store-main').where('variant_id','=','variant-starter-small').executeTakeFirstOrThrow()).toEqual({ on_hand:25,reserved:0 });
+  });
+
 });

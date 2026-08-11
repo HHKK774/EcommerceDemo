@@ -107,7 +107,10 @@ class SqliteCartRepository {
     await this.db.deleteFrom('cart_items').where('id','=',itemId).where('cart_id','=',cart.id).execute();
     return this.load(cart.id);
   }
-  async markConverted(cartId: string) { await this.db.updateTable('carts').set({ status: 'converted', updated_at: new Date().toISOString() }).where('id','=',cartId).where('status','=','active').execute(); }
+  async markConverted(cartId: string) {
+    await this.db.updateTable('carts').set({ status: 'converted', updated_at: new Date().toISOString() }).where('id','=',cartId).where('status','=','active').execute();
+    await this.db.deleteFrom('cart_items').where('cart_id','=',cartId).execute();
+  }
   private async load(cartId: string): Promise<CartRecord> {
     const cart = await this.db.selectFrom('carts').select(['id','member_id','currency']).where('id','=',cartId).executeTakeFirstOrThrow();
     const rows = await this.db.selectFrom('cart_items as ci').innerJoin('product_variants as v','v.id','ci.variant_id').innerJoin('products as p','p.id','v.product_id')
@@ -152,7 +155,11 @@ class SqliteOrderRepository implements OrderRepository {
     if (payment.status === 'succeeded') return;
     await this.db.updateTable('payments').set({ status: 'succeeded', provider_payment_id: input.providerPaymentId, paid_at: input.paidAt, updated_at: input.paidAt }).where('id','=',payment.id).where('status','=','pending').execute();
   }
-  async markPaymentCancelled(orderId: string) { await this.db.updateTable('payments').set({ status: 'cancelled', updated_at: new Date().toISOString() }).where('order_id','=',orderId).where('status','=','pending').execute(); }
+  async markPaymentCancelled(orderId: string) {
+    await this.db.updateTable('payments').set({ status: 'cancelled', updated_at: new Date().toISOString() }).where('order_id','=',orderId).where('status','=','pending').execute();
+    const order = await this.db.selectFrom('orders').select('cart_id').where('id','=',orderId).executeTakeFirst();
+    if (order?.cart_id) await this.db.deleteFrom('cart_items').where('cart_id','=',order.cart_id).execute();
+  }
   private async loadOne(column: 'id' | 'idempotency_key', value: string): Promise<OrderRecord | undefined> {
     const row = await this.db.selectFrom('orders as o').leftJoin('payments as p','p.order_id','o.id').select(['o.id','o.order_number','o.member_id','o.store_id','o.status','o.currency','o.subtotal_minor','o.discount_minor','o.total_minor','o.shipping_address_json','o.expires_at','o.created_at','p.status as payment_status']).where(`o.${column}`,'=',value).executeTakeFirst();
     if (!row) return undefined;

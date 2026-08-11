@@ -58,7 +58,8 @@ Completion record (2026-08-10):
   cancellation, timeout processing, and order list/detail HTTP APIs.
 - Added a responsive React/Vite UI and local development/production startup.
 - Verified snapshots, reservation/consumption/release, state transitions,
-  rollback behavior, timeout and callback idempotency in 15 automated tests.
+  rollback behavior, timeout and callback idempotency in 17 automated tests,
+  including browser DELETE headers and source-cart cleanup on cancellation.
 - Verified typecheck, production build, actual local HTTP health/catalog routes,
   and serving the built browser entry point.
 

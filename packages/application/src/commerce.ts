@@ -133,7 +133,10 @@ export class CommerceService {
     return this.options.unitOfWork.withTransaction(async (repositories) => {
       const current = await repositories.orders.findById(orderId);
       if (!current || current.memberId !== memberId) throw new CommerceError('NOT_FOUND', 'Order not found');
-      if (current.status === 'cancelled') return current;
+      if (current.status === 'cancelled') {
+        await repositories.orders.markPaymentCancelled(current.id);
+        return current;
+      }
       if (current.status !== 'pending_payment') throw new CommerceError('INVALID_STATE', 'Only pending orders can be cancelled');
       assertOrderTransition(current.status, 'cancelled');
       for (const item of current.items) {
