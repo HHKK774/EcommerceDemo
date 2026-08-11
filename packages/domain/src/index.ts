@@ -21,3 +21,15 @@ export function lineTotal(unitPriceMinor: number, quantity: number): number {
   if (!Number.isSafeInteger(total)) throw new Error('Line total overflow');
   return total;
 }
+
+export function basisPointDiscount(amountMinor: number, discountBps: number): number {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) throw new Error('Invalid amount');
+  if (!Number.isSafeInteger(discountBps) || discountBps < 0 || discountBps > 10000) throw new Error('Invalid discount');
+  return Math.floor(amountMinor * (10000 - discountBps) / 10000);
+}
+
+export function earnedPoints(amountMinor: number, multiplierBps: number): number {
+  if (!Number.isSafeInteger(amountMinor) || amountMinor < 0) throw new Error('Invalid amount');
+  if (!Number.isSafeInteger(multiplierBps) || multiplierBps < 10000) throw new Error('Invalid multiplier');
+  return Math.floor((amountMinor / 100) * multiplierBps / 10000);
+}

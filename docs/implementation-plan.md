@@ -1,7 +1,7 @@
 # Implementation Plan
 
-> The current phase is **Checkpoint 2 complete**. The next phase is Checkpoint 3
-> and must begin in its own task after reviewing the commerce interfaces.
+> The current phase is **Checkpoint 3 complete**. The next phase is Checkpoint 4
+> and must begin in its own task.
 
 ## Checkpoint 0 — Design baseline (complete)
 
@@ -73,6 +73,22 @@ Completion record (2026-08-10):
 
 Exit criterion: recharge and purchase effects are auditable and duplicate
 callbacks create no duplicate value.
+
+Completion record (2026-08-11):
+
+- Added deterministic phone and WeChat identity simulators and idempotent
+  identity binding for the demo member.
+- Added a second migration for balance/point accounts and immutable ledgers,
+  recharge orders, configurable level policies, coupon definitions/instances,
+  and order adjustment snapshots.
+- Added idempotent recharge, balance payment, point earning/expiry/redemption,
+  level evaluation, coupon issue/reserve/release/consume, and paid-order effects
+  behind application repository/UoW ports.
+- Added member, identity, recharge, redemption, and coupon APIs plus a responsive
+  member-assets UI and coupon/balance-aware checkout.
+- Verified repeated migration and seed, integrity/foreign keys, concurrent retry
+  behavior, money audit arithmetic, expiry, duplicate callbacks, order benefit
+  consumption, full typecheck, 26 tests, and production build.
 
 ## Checkpoint 4 — Custom work
 

@@ -15,6 +15,33 @@ One Member may have multiple Auth Identities.
 The current tier assigned to a Member according to configurable qualification
 rules. A level determines benefits but does not represent an account balance.
 
+## Benefit Policy
+
+The configurable discount, point multiplier, and recharge/spend thresholds of
+a Member Level. An Order copies applied benefits into immutable Adjustments.
+
+## Balance Account
+
+A Member's cached integer-fen balance. Every recharge, redemption credit, order
+debit, refund, or correction has one immutable Balance Ledger entry with a
+unique business key.
+
+## Point Batch
+
+A positive Point Ledger entry with its own remaining quantity and expiry time.
+Redemption consumes the earliest-expiring batches first; expiry creates a
+separate negative entry.
+
+## Recharge Order
+
+An expiring payment intent that credits the Balance Account and awards points
+only after one idempotent provider callback succeeds.
+
+## Member Coupon
+
+One issued instance of a Coupon Definition. Checkout reserves it for one Order;
+payment consumes it, while cancellation or timeout releases it.
+
 ## Product
 
 A customer-visible goods or service definition. A Product may have multiple

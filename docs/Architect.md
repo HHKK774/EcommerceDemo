@@ -1,7 +1,7 @@
 # EcommerceDemo Architecture
 
-> Status: Checkpoint 2 minimal commerce vertical slice implemented.
-> Last updated: 2026-08-10.
+> Status: Checkpoint 3 membership and benefits implemented.
+> Last updated: 2026-08-11.
 
 ## 1. Goal
 
@@ -286,6 +286,12 @@ GET    /api/orders/:id
 POST   /api/orders/:id/pay
 POST   /api/orders/:id/cancel
 POST   /api/maintenance/expire-orders
+GET    /api/member
+POST   /api/auth/phone
+POST   /api/auth/wechat
+POST   /api/recharges
+POST   /api/points/redeem
+POST   /api/coupons/claim
 ```
 
 ### Lifecycle, stock, and idempotency
@@ -316,4 +322,69 @@ npm audit --omit=dev --audit-level=high  0 vulnerabilities
 production server /api/health         {"ok":true}
 production server /                   built React HTML served
 production server /api/products       seeded product and live stock returned
+```
+
+## 12. Checkpoint 3 design — membership and benefits
+
+> Design recorded before implementation on 2026-08-11.
+
+Checkpoint 3 keeps the fixed demo-member browser session while introducing two
+simulated authentication entry points. `AuthGateway` maps a fixture WeChat code
+or phone verification code to stable provider subjects; the application binds
+those subjects through the identity repository and returns the same member
+asset snapshot. No external identity or SMS network is contacted.
+
+Member value is stored as auditable double-entry-like account state:
+
+- `balance_accounts` and immutable `balance_ledger` store integer fen;
+- `point_accounts` and immutable `point_ledger` store integer points, expiry,
+  and remaining earn-batch quantities;
+- every write has a unique business key and updates its cached account balance
+  in the same transaction;
+- point spending consumes the earliest-expiring eligible earn batches first;
+- recharge orders retain requested/paid amounts and provider callback identity.
+
+The four seeded member levels become configurable benefit policies with
+cumulative recharge/spend thresholds, order discount basis points, and point
+earning multipliers. Recharge and paid-order effects re-evaluate the level in
+the same transaction and emit durable outbox events. An order snapshots every
+benefit in `order_adjustments`; price arithmetic remains
+`subtotal - discount = total` using integer minor units.
+
+Coupon definitions are separate from member coupon instances. Issuance is
+idempotent by business key. Checkout may select one eligible coupon; the coupon
+is reserved by that pending order so concurrent checkouts cannot reuse it,
+consumed only after payment succeeds, and released on cancellation or timeout.
+The server also applies the member-level discount and records both adjustments.
+
+Application code depends only on repository/unit-of-work and gateway ports.
+SQLite owns locking, uniqueness constraints, compare-and-update statements, and
+ledger persistence. The minimum browser UI adds identity simulation, member
+overview, recharge, points redemption, coupons, and benefit-aware checkout.
+Checkpoint 4 custom-work behavior is outside this phase.
+
+### Checkpoint 3 completion
+
+Migration `002_membership_benefits` implements the designed account, ledger,
+recharge, level-policy, coupon, and adjustment model. `MembershipService` owns
+identity, recharge, point redemption, coupon-claim, and overview use cases;
+`CommerceService` now quotes and snapshots level/coupon discounts, supports an
+audited balance payment, awards points, upgrades levels, and consumes or
+releases reserved coupons with the order transaction.
+
+The API adds member overview, fixture phone/WeChat binding, recharge, point
+redemption, and coupon claim endpoints. The responsive UI adds member assets,
+identity actions, recharge/redemption, coupon selection, benefit line items,
+and balance payment. External behavior remains behind deterministic simulators.
+
+Verified on 2026-08-11 with Node `v26.0.0`, npm `11.12.1`, and SQLite `3.51.0`:
+
+```test
+fresh file migration twice                         passed
+fresh file seed twice                              passed
+PRAGMA foreign_key_check                           no violations
+PRAGMA integrity_check                             ok
+npm run typecheck                                  passed
+npm test                                           26 tests passed
+npm run build                                      passed
 ```

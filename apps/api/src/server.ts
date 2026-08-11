@@ -1,4 +1,4 @@
-import { DemoPaymentGateway, CommerceService } from '@ecommerce/application';
+import { DemoAuthGateway, DemoPaymentGateway, CommerceService, MembershipService } from '@ecommerce/application';
 import { migrateToLatest, openDatabase, seedDatabase, SqliteUnitOfWork } from '@ecommerce/database';
 import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -10,8 +10,11 @@ mkdirSync(dataDir, { recursive: true });
 const db = openDatabase({ filename: process.env.DATABASE_PATH ?? resolve(dataDir, 'ecommerce.sqlite') });
 await migrateToLatest(db);
 await seedDatabase(db);
-const service = new CommerceService({ unitOfWork: new SqliteUnitOfWork(db), paymentGateway: new DemoPaymentGateway() });
-const app = createApp(service);
+const unitOfWork = new SqliteUnitOfWork(db);
+const paymentGateway = new DemoPaymentGateway();
+const service = new CommerceService({ unitOfWork, paymentGateway });
+const membership = new MembershipService({ unitOfWork, paymentGateway, authGateway: new DemoAuthGateway() });
+const app = createApp(service,membership);
 const webDist = resolve(process.cwd(), 'apps/web/dist');
 if (existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
 

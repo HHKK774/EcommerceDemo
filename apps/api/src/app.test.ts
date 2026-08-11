@@ -1,4 +1,4 @@
-import { CommerceService, DemoPaymentGateway } from '@ecommerce/application';
+import { CommerceService, DemoAuthGateway, DemoPaymentGateway, MembershipService } from '@ecommerce/application';
 import { migrateToLatest, openDatabase, seedDatabase, SqliteUnitOfWork } from '@ecommerce/database';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Kysely } from 'kysely';
@@ -11,7 +11,8 @@ describe('commerce HTTP API', () => {
   beforeEach(async () => {
     db = openDatabase({ filename: ':memory:' });
     await migrateToLatest(db); await seedDatabase(db);
-    app = createApp(new CommerceService({ unitOfWork: new SqliteUnitOfWork(db), paymentGateway: new DemoPaymentGateway(), now: () => new Date('2026-08-10T10:00:00.000Z') }));
+    const unitOfWork=new SqliteUnitOfWork(db); const paymentGateway=new DemoPaymentGateway(); const now=()=>new Date('2026-08-10T10:00:00.000Z');
+    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),now}));
   });
   afterEach(async () => { await app.close(); await db.destroy(); });
 
@@ -49,6 +50,19 @@ describe('commerce HTTP API', () => {
     expect(await db.selectFrom('cart_items').selectAll().where('id','=',itemId).executeTakeFirst()).toBeUndefined();
     expect(await db.selectFrom('carts').select(['status']).where('member_id','=','member-demo').executeTakeFirstOrThrow()).toEqual({ status:'active' });
     expect(await db.selectFrom('inventories').select(['on_hand','reserved']).where('store_id','=','store-main').where('variant_id','=','variant-starter-small').executeTakeFirstOrThrow()).toEqual({ on_hand:25,reserved:0 });
+  });
+
+  it('exposes simulated identity, recharge, points, coupon and member benefit APIs', async () => {
+    expect((await app.inject({method:'POST',url:'/api/auth/phone',payload:{phone:'13800000000',code:'123456'}})).statusCode).toBe(200);
+    expect((await app.inject({method:'POST',url:'/api/auth/wechat',payload:{code:'demo-api'}})).statusCode).toBe(200);
+    const recharge=await app.inject({method:'POST',url:'/api/recharges',payload:{amountMinor:10000,idempotencyKey:'api-recharge'}});
+    expect(recharge.statusCode).toBe(201); expect(recharge.json()).toMatchObject({amountMinor:10000,status:'succeeded'});
+    const duplicate=await app.inject({method:'POST',url:'/api/recharges',payload:{amountMinor:10000,idempotencyKey:'api-recharge'}});
+    expect(duplicate.json().id).toBe(recharge.json().id);
+    const redeemed=await app.inject({method:'POST',url:'/api/points/redeem',payload:{points:100,idempotencyKey:'api-redeem'}});
+    expect(redeemed.statusCode).toBe(200); expect(redeemed.json()).toMatchObject({balanceMinor:10100,points:0});
+    const member=await app.inject({method:'GET',url:'/api/member'});
+    expect(member.json()).toMatchObject({member:{level:{code:'silver'}},balanceMinor:10100});
   });
 
 });

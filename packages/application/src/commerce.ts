@@ -50,7 +50,7 @@ export class CommerceService {
     return this.options.unitOfWork.withTransaction(({ carts }) => carts.removeItem(memberId, itemId));
   }
 
-  checkout(input: { memberId: string; storeId: string; address: AddressSnapshot; idempotencyKey: string }): Promise<OrderRecord> {
+  checkout(input: { memberId: string; storeId: string; address: AddressSnapshot; idempotencyKey: string; couponId?: string }): Promise<OrderRecord> {
     return this.options.unitOfWork.withTransaction(async (repositories) => {
       const existing = await repositories.orders.findByIdempotencyKey(input.idempotencyKey);
       if (existing) return existing;
@@ -61,6 +61,7 @@ export class CommerceService {
       }
       const now = this.now();
       const orderId = this.id();
+      const quote = await repositories.benefits.quote(input.memberId, cart.subtotalMinor, input.couponId, now.toISOString());
       const order = await repositories.orders.create({
         id: orderId,
         orderNumber: `D${now.toISOString().replace(/\D/g, '').slice(0, 14)}${orderId.replace(/-/g, '').slice(0, 6).toUpperCase()}`,
@@ -69,13 +70,16 @@ export class CommerceService {
         cartId: cart.id,
         currency: cart.currency,
         subtotalMinor: cart.subtotalMinor,
-        totalMinor: cart.subtotalMinor,
+        discountMinor: quote.discountMinor,
+        totalMinor: cart.subtotalMinor - quote.discountMinor,
         shippingAddress: input.address,
         idempotencyKey: input.idempotencyKey,
         expiresAt: new Date(now.getTime() + 15 * 60_000).toISOString(),
         items: cart.items,
         paymentId: this.id(),
+        adjustments: quote.adjustments,
       });
+      if (quote.couponId) await repositories.benefits.reserveCoupon(input.memberId, quote.couponId, order.id, now.toISOString());
       for (const item of cart.items) {
         await repositories.inventory.adjust({ storeId: input.storeId, variantId: item.variantId, onHandDelta: 0, reservedDelta: item.quantity, reason: 'checkout_reservation', businessKey: `reserve:${order.id}:${item.variantId}` });
       }
@@ -84,21 +88,23 @@ export class CommerceService {
     });
   }
 
-  async pay(input: { memberId: string; orderId: string; idempotencyKey: string }): Promise<OrderRecord> {
+  async pay(input: { memberId: string; orderId: string; idempotencyKey: string; paymentMethod?: 'demo' | 'balance' }): Promise<OrderRecord> {
     const order = await this.order(input.memberId, input.orderId);
     if (order.status === 'paid') return order;
     if (order.status !== 'pending_payment') throw new CommerceError('INVALID_STATE', 'Order is not pending payment');
-    const result = await this.options.paymentGateway.confirmSuccess({ orderId: order.id, orderNumber: order.orderNumber, amountMinor: order.totalMinor, currency: order.currency, idempotencyKey: input.idempotencyKey });
+    const result = input.paymentMethod === 'balance' ? {providerPaymentId:`balance:${order.id}`} : await this.options.paymentGateway.confirmSuccess({ orderId: order.id, orderNumber: order.orderNumber, amountMinor: order.totalMinor, currency: order.currency, idempotencyKey: input.idempotencyKey });
     return this.options.unitOfWork.withTransaction(async (repositories) => {
       const current = await repositories.orders.findById(order.id);
       if (!current) throw new CommerceError('NOT_FOUND', 'Order not found');
       if (current.status === 'paid') return current;
       if (current.status !== 'pending_payment') throw new CommerceError('INVALID_STATE', 'Order is not pending payment');
       assertOrderTransition(current.status, 'paid');
+      if (input.paymentMethod === 'balance') await repositories.benefits.debitBalance(current.memberId,current.totalMinor,current.id,`balance:order:${current.id}`,this.now().toISOString());
       for (const item of current.items) {
         if (item.variantId) await repositories.inventory.adjust({ storeId: current.storeId, variantId: item.variantId, onHandDelta: -item.quantity, reservedDelta: -item.quantity, reason: 'payment_consumption', businessKey: `consume:${current.id}:${item.variantId}` });
       }
       await repositories.orders.markPaymentSucceeded({ orderId: current.id, providerPaymentId: result.providerPaymentId, paidAt: this.now().toISOString(), idempotencyKey: input.idempotencyKey });
+      await repositories.benefits.applyPaidOrder(current.memberId, current.id, current.totalMinor, this.now().toISOString());
       return repositories.orders.transition({ orderId: current.id, from: 'pending_payment', to: 'paid', reason: 'simulated_payment_success', actorType: 'payment', idempotencyKey: `order-paid:${input.idempotencyKey}` });
     });
   }
@@ -143,6 +149,7 @@ export class CommerceService {
         if (item.variantId) await repositories.inventory.adjust({ storeId: current.storeId, variantId: item.variantId, onHandDelta: 0, reservedDelta: -item.quantity, reason, businessKey: `release:${current.id}:${item.variantId}` });
       }
       await repositories.orders.markPaymentCancelled(current.id);
+      await repositories.benefits.releaseOrderCoupon(current.id, this.now().toISOString());
       return repositories.orders.transition({ orderId: current.id, from: 'pending_payment', to: 'cancelled', reason, actorType, idempotencyKey: `order-cancelled:${idempotencyKey}` });
     });
   }

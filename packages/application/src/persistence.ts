@@ -10,6 +10,20 @@ export interface MemberRecord {
   status: 'active' | 'locked' | 'anonymized';
 }
 
+export type IdentityProvider = 'phone' | 'wechat';
+export interface MemberBenefitSnapshot {
+  member: { id: Id; memberNumber: string; nickname: string; level: { id: Id; code: string; name: string; rank: number; discountBps: number; pointMultiplierBps: number }; cumulativeRechargeMinor: number; cumulativeSpendMinor: number };
+  balanceMinor: number;
+  points: number;
+  nextLevel: { name: string; rechargeThresholdMinor: number; spendThresholdMinor: number } | null;
+  coupons: readonly { id: Id; name: string; amountMinor: number; minimumSpendMinor: number; status: 'available' | 'reserved' | 'used' | 'expired'; expiresAt: string }[];
+  balanceLedger: readonly { amountMinor: number; balanceAfterMinor: number; type: string; referenceId: string; createdAt: string }[];
+  pointLedger: readonly { points: number; balanceAfter: number; type: string; expiresAt: string | null; createdAt: string }[];
+}
+
+export interface RechargeRecord { id: Id; rechargeNumber: string; amountMinor: number; status: 'pending' | 'succeeded' | 'cancelled'; providerPaymentId: string | null; createdAt: string; }
+export interface BenefitQuote { discountMinor: number; couponId: Id | null; adjustments: readonly { type: 'member_discount' | 'coupon'; amountMinor: number; sourceId: Id | null; label: string }[]; }
+
 export interface ProductRecord {
   id: Id;
   slug: string;
@@ -86,6 +100,7 @@ export interface OrderRecord {
   createdAt: string;
   items: readonly OrderItemRecord[];
   paymentStatus: 'pending' | 'succeeded' | 'failed' | 'cancelled' | 'refunded' | null;
+  adjustments: readonly { type: 'member_discount' | 'coupon'; amountMinor: number; sourceId: Id | null; label: string }[];
 }
 
 export interface InventoryRecord {
@@ -124,12 +139,14 @@ export interface CreateOrderInput {
   cartId: Id;
   currency: string;
   subtotalMinor: number;
+  discountMinor: number;
   totalMinor: number;
   shippingAddress: AddressSnapshot;
   idempotencyKey: string;
   expiresAt: string;
   items: readonly CartItemRecord[];
   paymentId: Id;
+  adjustments: BenefitQuote['adjustments'];
 }
 
 export interface OrderRepository {
@@ -161,6 +178,7 @@ export interface RepositoryContext {
   inventory: InventoryRepository;
   carts: CartRepository;
   orders: OrderRepository;
+  benefits: BenefitsRepository;
 }
 
 export interface UnitOfWork {
@@ -169,4 +187,24 @@ export interface UnitOfWork {
 
 export interface PaymentGateway {
   confirmSuccess(input: { orderId: Id; orderNumber: string; amountMinor: number; currency: string; idempotencyKey: string }): Promise<{ providerPaymentId: string }>;
+}
+export interface AuthGateway {
+  phoneSubject(input: { phone: string; code: string }): Promise<string>;
+  wechatSubject(input: { code: string }): Promise<string>;
+}
+
+export interface BenefitsRepository {
+  overview(memberId: Id, now: string): Promise<MemberBenefitSnapshot>;
+  findMemberByIdentity(provider: IdentityProvider, subject: string): Promise<Id | undefined>;
+  bindIdentity(memberId: Id, provider: IdentityProvider, subject: string, now: string): Promise<void>;
+  createRecharge(input: { id: Id; memberId: Id; amountMinor: number; idempotencyKey: string; now: string }): Promise<RechargeRecord>;
+  completeRecharge(input: { rechargeId: Id; callbackKey: string; providerPaymentId: string; paidAt: string }): Promise<RechargeRecord>;
+  redeemPoints(input: { memberId: Id; points: number; businessKey: string; now: string }): Promise<MemberBenefitSnapshot>;
+  expirePoints(memberId: Id, now: string): Promise<number>;
+  issueCoupon(input: { memberId: Id; definitionId: Id; businessKey: string; issuedBy: string; now: string }): Promise<void>;
+  quote(memberId: Id, subtotalMinor: number, couponId: Id | undefined, now: string): Promise<BenefitQuote>;
+  reserveCoupon(memberId: Id, couponId: Id, orderId: Id, now: string): Promise<void>;
+  applyPaidOrder(memberId: Id, orderId: Id, paidMinor: number, now: string): Promise<void>;
+  releaseOrderCoupon(orderId: Id, now: string): Promise<void>;
+  debitBalance(memberId: Id, amountMinor: number, orderId: Id, businessKey: string, now: string): Promise<void>;
 }

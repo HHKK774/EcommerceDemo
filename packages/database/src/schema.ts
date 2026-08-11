@@ -8,8 +8,8 @@ interface AuditColumns {
 }
 
 export interface Database {
-  member_levels: AuditColumns & { id: string; code: string; name: string; rank: number; discount_bps: number };
-  members: AuditColumns & { id: string; member_number: string; nickname: string; avatar_url: string | null; level_id: string; status: string };
+  member_levels: AuditColumns & { id: string; code: string; name: string; rank: number; discount_bps: number; recharge_threshold_minor: number; spend_threshold_minor: number; point_multiplier_bps: number };
+  members: AuditColumns & { id: string; member_number: string; nickname: string; avatar_url: string | null; level_id: string; status: string; cumulative_recharge_minor: number; cumulative_spend_minor: number };
   auth_identities: AuditColumns & { id: string; member_id: string; provider: string; provider_subject: string; verified_at: string | null };
   stores: AuditColumns & { id: string; code: string; name: string; status: string };
   categories: AuditColumns & { id: string; parent_id: string | null; slug: string; name: string; sort_order: number; status: string };
@@ -24,4 +24,12 @@ export interface Database {
   payments: AuditColumns & { id: string; order_id: string; provider: string; provider_payment_id: string | null; amount_minor: number; currency: string; status: string; idempotency_key: string; paid_at: string | null };
   order_status_history: { id: string; order_id: string; from_status: string | null; to_status: string; reason: string | null; actor_type: string; idempotency_key: string; created_at: Generated<string> };
   outbox_events: { id: string; aggregate_type: string; aggregate_id: string; event_type: string; payload_json: string; occurred_at: Generated<string>; available_at: Generated<string>; claimed_at: string | null; published_at: string | null; attempts: number; idempotency_key: string; last_error: string | null };
+  balance_accounts: AuditColumns & { member_id: string; balance_minor: number; version: number };
+  balance_ledger: { id: string; member_id: string; amount_minor: number; balance_after_minor: number; type: string; reference_type: string; reference_id: string; business_key: string; created_at: Generated<string> };
+  point_accounts: AuditColumns & { member_id: string; balance: number; version: number };
+  point_ledger: { id: string; member_id: string; points: number; balance_after: number; remaining_points: number; type: string; reference_type: string; reference_id: string; business_key: string; expires_at: string | null; created_at: Generated<string> };
+  recharge_orders: AuditColumns & { id: string; recharge_number: string; member_id: string; amount_minor: number; paid_minor: number; provider: string; provider_payment_id: string | null; status: string; idempotency_key: string; callback_key: string | null; expires_at: string; paid_at: string | null };
+  coupon_definitions: AuditColumns & { id: string; code: string; name: string; amount_minor: number; minimum_spend_minor: number; minimum_level_rank: number; validity_days: number; status: string };
+  member_coupons: AuditColumns & { id: string; definition_id: string; member_id: string; status: string; issued_by: string; issue_business_key: string; valid_from: string; expires_at: string; reserved_order_id: string | null; used_order_id: string | null; used_at: string | null };
+  order_adjustments: { id: string; order_id: string; type: string; amount_minor: number; source_id: string | null; label: string; business_key: string; created_at: Generated<string> };
 }

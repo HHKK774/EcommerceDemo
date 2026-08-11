@@ -22,6 +22,8 @@ describe('database foundation', () => {
       'members','member_levels','auth_identities','stores','categories','products',
       'product_variants','inventories','carts','orders','order_items','payments',
       'order_status_history','outbox_events',
+      'balance_accounts','balance_ledger','point_accounts','point_ledger','recharge_orders',
+      'coupon_definitions','member_coupons','order_adjustments',
     ]));
   });
 
@@ -31,6 +33,8 @@ describe('database foundation', () => {
     expect(await db.selectFrom('member_levels').select(({ fn }) => fn.countAll<number>().as('count')).executeTakeFirstOrThrow()).toEqual({ count: 4 });
     expect(await db.selectFrom('members').select(({ fn }) => fn.countAll<number>().as('count')).executeTakeFirstOrThrow()).toEqual({ count: 1 });
     expect(await db.selectFrom('inventory_movements').select(({ fn }) => fn.countAll<number>().as('count')).executeTakeFirstOrThrow()).toEqual({ count: 2 });
+    expect(await db.selectFrom('balance_accounts').select(({ fn }) => fn.countAll<number>().as('count')).executeTakeFirstOrThrow()).toEqual({ count: 1 });
+    expect(await db.selectFrom('member_coupons').select(({ fn }) => fn.countAll<number>().as('count')).executeTakeFirstOrThrow()).toEqual({ count: 1 });
     expect(await createRepositoryContext(db).inventory.find('store-main','variant-starter-small')).toMatchObject({ onHand: 25, reserved: 0, version: 0 });
   });
 
