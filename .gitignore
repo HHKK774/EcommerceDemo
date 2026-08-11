@@ -5,3 +5,4 @@ data/*.sqlite
 data/*.sqlite-*
 *.tsbuildinfo
 .DS_Store
+docs/feature_specs.tsv
