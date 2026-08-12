@@ -1,4 +1,4 @@
-import { Checkpoint5Error, CommerceError,CustomWorkError, MembershipError, type Checkpoint5Service, type CommerceService,type CustomWorkService, type MembershipService } from '@ecommerce/application';
+import { Checkpoint5Error, CommerceError,CustomWorkError, MembershipError, type Checkpoint5Service, type CommerceService,type CustomWorkService, type MembershipService,type NotificationService } from '@ecommerce/application';
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
 
@@ -11,10 +11,19 @@ const checkoutSchema = z.object({
   address: z.object({ recipient: z.string().min(1), phone: z.string().min(5), line1: z.string().min(1), city: z.string().min(1), postalCode: z.string().optional() }),
 });
 
-export function createApp(service: CommerceService, membership: MembershipService,custom:CustomWorkService,checkpoint5?:Checkpoint5Service) {
+export function createApp(service: CommerceService, membership: MembershipService,custom:CustomWorkService,checkpoint5:Checkpoint5Service|undefined,notifications:NotificationService) {
   const app = Fastify({ logger: false });
+  app.addHook('onRequest',async(_request,reply)=>{reply.header('x-content-type-options','nosniff').header('x-frame-options','DENY').header('referrer-policy','no-referrer').header('permissions-policy','camera=(), microphone=(), geolocation=()')});
+  app.addHook('onSend',async(request,_reply,payload)=>{if(request.method!=='GET'&&!request.url.startsWith('/api/notifications')&&!request.url.startsWith('/api/notification-preferences')&&!request.url.startsWith('/api/maintenance/notifications'))await notifications.process({workerId:'request-worker',limit:100});return payload});
 
   app.get('/api/health', async () => ({ ok: true }));
+  app.get('/api/notifications',async()=>notifications.inbox(memberId));
+  app.patch('/api/notifications/:id/read',async(request)=>{await notifications.markRead(memberId,(request.params as {id:string}).id);return notifications.inbox(memberId)});
+  app.get('/api/notification-preferences',async()=>notifications.preferences(memberId));
+  app.patch('/api/notification-preferences',async(request)=>{const body=z.object({marketingEnabled:z.boolean()}).parse(request.body);return notifications.updatePreferences(memberId,body.marketingEnabled)});
+  app.post('/api/maintenance/notifications/enqueue',async(request,reply)=>{const body=z.object({category:z.enum(['system','marketing']),type:z.string().min(1),title:z.string().min(1),body:z.string().min(1),link:z.string().startsWith('/').optional(),imageUrls:z.array(z.string()).max(8).optional(),idempotencyKey:z.string().min(1).max(100)}).parse(request.body);await notifications.publish({memberId,category:body.category,type:`${body.category}.${body.type}`,title:body.title,body:body.body,...(body.link?{link:body.link}:{}),...(body.imageUrls?{imageUrls:body.imageUrls}:{})},body.idempotencyKey);return reply.code(202).send({queued:true})});
+  app.post('/api/maintenance/notifications/process',async(request)=>{const body=z.object({workerId:z.string().min(1).default('api-worker'),limit:z.number().int().min(1).max(100).default(20)}).parse(request.body??{});return notifications.process(body)});
+  app.post('/api/maintenance/notifications/reminders',async()=>({enqueued:await notifications.enqueueExpiryReminders()}));
   app.get('/api/products', async () => service.listProducts(storeId));
   app.get('/api/products/:id', async (request) => service.productDetail((request.params as { id: string }).id, storeId));
   app.get('/api/cart', async () => service.cart(memberId));

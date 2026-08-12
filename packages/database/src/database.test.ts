@@ -5,6 +5,8 @@ import { migrateToLatest } from './migrate.js';
 import { createRepositoryContext, SqliteUnitOfWork } from './repositories.js';
 import { seedDatabase } from './seed.js';
 import type { Database } from './schema.js';
+import { up as createFoundation } from './migrations/001_database_foundation.js';
+import { up as createNotifications } from './migrations/006_notifications_release_quality.js';
 
 describe('database foundation', () => {
   let db: Kysely<Database>;
@@ -23,10 +25,13 @@ describe('database foundation', () => {
       'phone_verification_challenges',
       'product_variants','inventories','carts','orders','order_items','payments',
       'order_status_history','outbox_events',
+      'notifications','notification_preferences','notification_deliveries',
       'balance_accounts','balance_ledger','point_accounts','point_ledger','recharge_orders',
       'coupon_definitions','member_coupons','order_adjustments',
     ]));
   });
+
+  it('applies notification migration 006 without any Checkpoint 5 schema',async()=>{const isolated=openDatabase({filename:':memory:'});const migrationDb=isolated as unknown as Kysely<unknown>;try{await createFoundation(migrationDb);await createNotifications(migrationDb);const tables=await isolated.introspection.getTables();expect(tables.map(({name})=>name)).toEqual(expect.arrayContaining(['notifications','notification_preferences','notification_deliveries']));expect(tables.map(({name})=>name)).not.toEqual(expect.arrayContaining(['consignments','storages','verification_tokens']));}finally{await isolated.destroy()}});
 
   it('seeds repeatedly without duplicating or drifting fixed fixtures', async () => {
     await seedDatabase(db);

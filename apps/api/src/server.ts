@@ -1,5 +1,5 @@
-import { Checkpoint5Service, DemoPayoutGateway, DemoAuthGateway,DemoSmsGateway,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoPaymentGateway, CommerceService,CustomWorkService, MembershipService } from '@ecommerce/application';
-import { migrateToLatest, openDatabase, seedDatabase,SqliteCheckpoint5Repository,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork } from '@ecommerce/database';
+import { Checkpoint5Service, DemoPayoutGateway, DemoAuthGateway,DemoSmsGateway,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoPaymentGateway, CommerceService,CustomWorkService, MembershipService,DemoWechatMessageGateway,NotificationService } from '@ecommerce/application';
+import { migrateToLatest, openDatabase, seedDatabase,SqliteCheckpoint5Repository,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork,SqliteNotificationStore } from '@ecommerce/database';
 import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -17,12 +17,15 @@ const membership = new MembershipService({ unitOfWork, paymentGateway, authGatew
 const objectStorage=new DemoObjectStorage();
 const custom=new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,objectStorage),paymentGateway,objectStorage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway()});
 const checkpoint5=new Checkpoint5Service(new SqliteCheckpoint5Repository(db),new DemoPayoutGateway());
-const app = createApp(service,membership,custom,checkpoint5);
+const notifications=new NotificationService(new SqliteNotificationStore(db),new DemoWechatMessageGateway());
+const app = createApp(service,membership,custom,checkpoint5,notifications);
 const webDist = resolve(process.cwd(), 'apps/web/dist');
 if (existsSync(webDist)) await app.register(fastifyStatic, { root: webDist });
 
 const timer = setInterval(() => { void service.expirePending().catch((error: unknown) => app.log.error(error)); }, 60_000);
+const notificationTimer=setInterval(()=>{void notifications.enqueueExpiryReminders().then(()=>notifications.process({workerId:'server-worker',limit:100})).catch((error:unknown)=>app.log.error(error))},30_000);
 timer.unref();
 const checkpoint5Timer=setInterval(()=>{void checkpoint5.expire().catch((error:unknown)=>app.log.error(error))},60_000);checkpoint5Timer.unref();
-app.addHook('onClose', async () => { clearInterval(timer);clearInterval(checkpoint5Timer); await db.destroy(); });
+notificationTimer.unref();
+app.addHook('onClose', async () => { clearInterval(timer);clearInterval(checkpoint5Timer);clearInterval(notificationTimer); await db.destroy(); });
 await app.listen({ host: process.env.HOST ?? '127.0.0.1', port: Number(process.env.PORT ?? 3000) });

@@ -1,6 +1,6 @@
 # External Service Contracts
 
-> Status: Checkpoint 5 integration contract. This document is the behavioral
+> Status: Checkpoints 5 and 6 integrated contract. This document is the behavioral
 > contract for adapters that implement application-layer external-service ports.
 > TypeScript port definitions remain the source of truth for method signatures.
 
@@ -29,8 +29,10 @@ into domain and application code.
 | Refund | `PaymentGateway.refund` | Implemented | Returns a stable fixture refund ID and records first-time calls in memory |
 | Custom-work image storage | `ObjectStorage` | Implemented | Produces `local-object://` references; stores no binary data |
 | Custom-work logistics | `LogisticsGateway` | Implemented | Produces fixed shipped and delivered fixture events |
-| Custom-work notification | `MessageGateway` | Partial | Records the synchronous `custom.paid` attempt in memory; there is no outbox dispatcher |
 | Consignment settlement withdrawal | `PayoutGateway` | Implemented | Returns a deterministic request ID and T+1 availability; no money or network request leaves the demo |
+| Custom-work notification | `MessageGateway` | Legacy | Retained for the existing synchronous custom-payment fixture path |
+| WeChat service message | `NotificationMessageGateway` | Implemented | Outbox worker returns a deterministic delivery ID and supports repeat-safe delivery |
+| Mini-program inbox | `NotificationStore` | Implemented | Persists member messages/read state in SQLite; no network request |
 | Map navigation | `NavigationGateway` | Planned | No port or simulator exists yet |
 | Offline inventory import | `InventorySyncGateway` | Planned | No port or simulator exists yet |
 
@@ -246,7 +248,7 @@ the original provider event identity, tolerate duplicate or out-of-order events,
 and only produce an application delivery transition for a terminal delivered
 state.
 
-## 8. `MessageGateway` and the outbox boundary
+## 8. Notification gateway and transactional outbox
 
 **Port and caller:** `packages/application/src/custom-work.ts`
 
@@ -262,21 +264,38 @@ send(input: {
 }): Promise<void>
 ```
 
-Checkpoint 4 has two separate mechanisms:
+Checkpoint 6 keeps the legacy `MessageGateway` call for compatibility and adds
+the provider-neutral `NotificationEventPublisher`, `NotificationStore`, and
+`NotificationMessageGateway` contracts in
+`packages/application/src/notifications.ts`.
+
+Business transactions write durable events. Workers claim eligible events using
+`lease_owner` and `lease_expires_at`, increment attempts, and reclaim expired
+leases. Successful mini-program inbox and WeChat simulator deliveries use unique
+database keys. Transient failures retain `last_error`, apply bounded exponential
+backoff, and become dead letters after five attempts.
+
+`DemoWechatMessageGateway` returns
+`demo-wechat:<event-id>:wechat`, caches each idempotency key in memory, performs no
+network request, and can inject a deterministic number of transient failures in
+tests. Provider acceptance is still simulated; process restart clears the
+gateway cache, while the database delivery and outbox keys remain durable.
+
+The system/marketing decision occurs before message materialization. System
+messages are mandatory. Opted-out marketing events are acknowledged without an
+inbox or provider delivery. Seven-day expiry scanning is deterministic and
+deduplicated by member/resource/expiry business keys.
+
+The old Checkpoint 4 mechanisms were:
 
 1. business transactions write durable, idempotent rows to `outbox_events`;
 2. after custom-work payment commits, `MessageGateway.send` synchronously records
    one `custom.paid` fixture delivery attempt.
 
-There is currently no outbox worker, claim loop, retry scheduler, dead-letter
-handling, or code that updates `published_at`. Other outbox events are persisted
-but not delivered through `MessageGateway`. If the synchronous send throws, the
-payment transaction has already committed and the API call may still fail.
-
-The local adapter records unique business keys in memory only. A real messaging
-adapter should be driven by a durable outbox dispatcher rather than added to more
-business transactions. That dispatcher must claim safely, retry idempotently,
-record attempts and errors, and mark publication only after provider acceptance.
+New notification work uses the durable worker rather than adding synchronous
+gateway calls. A real adapter must add provider authentication, request signing,
+timeouts, provider response retention, monitoring and reconciliation. The local
+simulator does not establish WeChat platform conformance or delivery SLAs.
 
 ## 9. `PayoutGateway`
 

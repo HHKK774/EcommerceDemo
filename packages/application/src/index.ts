@@ -6,3 +6,4 @@ export * from './persistence.js';
 export * from './custom-work.js';
 export * from './custom-simulators.js';
 export * from './checkpoint5.js';
+export * from './notifications.js';

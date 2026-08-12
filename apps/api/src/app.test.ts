@@ -1,5 +1,5 @@
-import { Checkpoint5Service, CommerceService,CustomWorkService,DemoPayoutGateway,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoAuthGateway, DemoPaymentGateway, DemoSmsGateway, MembershipService } from '@ecommerce/application';
-import { migrateToLatest, openDatabase, seedDatabase,SqliteCheckpoint5Repository,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork } from '@ecommerce/database';
+import { Checkpoint5Service, CommerceService,CustomWorkService,DemoPayoutGateway,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoAuthGateway, DemoPaymentGateway, DemoSmsGateway, MembershipService,DemoWechatMessageGateway,NotificationService } from '@ecommerce/application';
+import { migrateToLatest, openDatabase, seedDatabase,SqliteCheckpoint5Repository,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork,SqliteNotificationStore } from '@ecommerce/database';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Kysely } from 'kysely';
 import type { Database } from '@ecommerce/database';
@@ -13,7 +13,7 @@ describe('commerce HTTP API', () => {
     await migrateToLatest(db); await seedDatabase(db);
     const unitOfWork=new SqliteUnitOfWork(db); const paymentGateway=new DemoPaymentGateway(); const now=()=>new Date('2026-08-10T10:00:00.000Z');
     const storage=new DemoObjectStorage();
-    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),smsGateway:new DemoSmsGateway(),now}),new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,storage),paymentGateway,objectStorage:storage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway(),now}),new Checkpoint5Service(new SqliteCheckpoint5Repository(db),new DemoPayoutGateway(),()=>now().toISOString()));
+    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),smsGateway:new DemoSmsGateway(),now}),new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,storage),paymentGateway,objectStorage:storage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway(),now}),new Checkpoint5Service(new SqliteCheckpoint5Repository(db),new DemoPayoutGateway(),()=>now().toISOString()),new NotificationService(new SqliteNotificationStore(db),new DemoWechatMessageGateway(),now));
   });
   afterEach(async () => { await app.close(); await db.destroy(); });
 
@@ -30,7 +30,10 @@ describe('commerce HTTP API', () => {
     expect(payment.statusCode).toBe(200);
     expect(payment.json()).toMatchObject({ status:'paid',paymentStatus:'succeeded' });
     expect((await app.inject({ method:'GET',url:`/api/orders/${orderId}` })).json().items[0]).toMatchObject({ unitPriceMinor:5000,quantity:2 });
+    expect((await app.inject({method:'GET',url:'/api/notifications'})).json().items.map((item:{type:string})=>item.type)).toEqual(expect.arrayContaining(['order.created','order.paid']));
   });
+
+  it('sets baseline browser security headers',async()=>{const response=await app.inject({method:'GET',url:'/api/health'});expect(response.headers).toMatchObject({'x-content-type-options':'nosniff','x-frame-options':'DENY','referrer-policy':'no-referrer'});});
 
   it('returns useful validation and conflict responses', async () => {
     expect((await app.inject({ method:'POST',url:'/api/cart/items',payload:{ variantId:'variant-starter-small',quantity:0 } })).statusCode).toBe(400);
@@ -99,6 +102,29 @@ describe('commerce HTTP API', () => {
     const verified=await app.inject({method:'POST',url:'/api/verifications',payload:{token:token.json().token,expectedType:'storage_pickup',idempotencyKey:'api-storage-verify'}});expect(verified.json()).toMatchObject({log:{result:'success'}});
     expect((await app.inject({method:'GET',url:'/api/storages'})).json()[0]).toMatchObject({id:storageId,status:'picked_up',credentialNumber:expect.stringMatching(/^CR-/)});
     const csv=await app.inject({method:'GET',url:'/api/verification-logs.csv?result=success'});expect(csv.headers['content-type']).toContain('text/csv');expect(csv.body).toContain('storage_pickup');
+  });
+
+  it('closes notification write, query, read, preference and refresh loops',async()=>{
+    const queued=await app.inject({method:'POST',url:'/api/maintenance/notifications/enqueue',payload:{category:'system',type:'feature_update',title:'功能更新',body:'消息中心已上线',link:'/member',idempotencyKey:'api-notification-system'}});expect(queued.statusCode).toBe(202);
+    expect((await app.inject({method:'POST',url:'/api/maintenance/notifications/process',payload:{workerId:'api-test'}})).json()).toMatchObject({delivered:1});
+    const inbox=await app.inject({method:'GET',url:'/api/notifications'});expect(inbox.json()).toMatchObject({unreadCount:1,items:[{title:'功能更新',readAt:null}]});
+    const id=inbox.json().items[0].id as string;
+    expect((await app.inject({method:'PATCH',url:`/api/notifications/${id}/read`})).json()).toMatchObject({unreadCount:0,items:[{readAt:'2026-08-10T10:00:00.000Z'}]});
+    expect((await app.inject({method:'GET',url:'/api/notifications'})).json().unreadCount).toBe(0);
+    await app.inject({method:'PATCH',url:'/api/notification-preferences',payload:{marketingEnabled:false}});
+    await app.inject({method:'POST',url:'/api/maintenance/notifications/enqueue',payload:{category:'marketing',type:'new_product',title:'新品',body:'新品上架',idempotencyKey:'api-notification-marketing'}});
+    await app.inject({method:'POST',url:'/api/maintenance/notifications/process',payload:{workerId:'api-test'}});
+    expect((await app.inject({method:'GET',url:'/api/notifications'})).json().items).toHaveLength(1);
+  });
+
+  it('dispatches Checkpoint 5 expiry events through the notification worker',async()=>{
+    const storage=await app.inject({method:'POST',url:'/api/storages',payload:{item:{name:'待提醒寄存',size:'10x10',imageUrl:'',note:''},days:30,idempotencyKey:'api-reminder-storage'}});
+    const storageId=storage.json().id as string;
+    await app.inject({method:'POST',url:`/api/storages/${storageId}/review`,payload:{approved:true,note:'入柜',idempotencyKey:'api-reminder-review'}});
+    await db.updateTable('storages').set({expires_at:'2026-08-12T10:00:00.000Z'}).where('id','=',storageId).execute();
+    expect((await app.inject({method:'POST',url:'/api/maintenance/expire-checkpoint5'})).statusCode).toBe(200);
+    const inbox=await app.inject({method:'GET',url:'/api/notifications'});
+    expect(inbox.json().items).toEqual(expect.arrayContaining([expect.objectContaining({type:'storage.expiry_3d',title:'寄存即将到期',link:'/custody'})]));
   });
 
 });

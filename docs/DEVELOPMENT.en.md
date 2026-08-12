@@ -3,8 +3,8 @@
 中文版：[DEVELOPMENT.md](./DEVELOPMENT.md)
 
 > Updated: August 12, 2026
-> Current baseline: Checkpoint 5 (consignment, storage, and verification) is
-> complete. Checkpoint 6 (notifications and release quality) is next.
+> Current baseline: Checkpoints 5 (consignment, storage, and verification) and 6
+> (notifications and release quality) are complete and integrated.
 
 ## 1. Project Overview
 
@@ -18,6 +18,8 @@ It currently supports:
   delivery, and after-sales handling;
 - consignment review/listing/settlement/withdrawal, storage credentials/renewal/
   overdue/pickup, and multi-scenario store verification with CSV audit export;
+- transactional outbox processing, member inbox/read state, marketing
+  preferences, and expiry reminders;
 - SQLite migrations, idempotent seed data, audit ledgers, transactions, and
   external-service simulators.
 
@@ -117,6 +119,9 @@ npm test
 # Type checking and production web build
 npm run build
 
+# V1 path, security headers, and bounded local performance diagnostic
+npm run quality:release
+
 # Migrate a database
 npm run db:migrate -- --database data/ecommerce.sqlite
 
@@ -189,7 +194,8 @@ Primary business contexts:
 6. Custom Work
 7. Consignment & Storage (Checkpoint 5)
 8. Fulfillment & Verification (Checkpoint 5)
-9. Notification (expanded in Checkpoint 6)
+9. Notification (Checkpoint 6: generic event port, SQLite inbox/preferences,
+   leased worker, and WeChat simulator; no Checkpoint 5 table dependency)
 
 Application use cases coordinate cross-context writes. Database changes that
 must be atomic belong in the same unit of work.
@@ -245,7 +251,6 @@ platforms:
 - payment and refund: stable, idempotent provider IDs;
 - image storage: `local-object://` references;
 - logistics: fixed carrier and tracking events;
-- messaging: in-memory delivery records plus a database outbox.
 - payout/split settlement: deterministic local request IDs and T+1 availability.
 
 The Checkpoint 5 expiry sweep only writes consignment seven-day, storage
@@ -255,6 +260,8 @@ member inbox belong to Checkpoint 6.
 Verification audit export uses UTF-8 CSV (`GET /api/verification-logs.csv`),
 which Excel can open directly; the flat table does not justify a new XLSX
 dependency.
+- messaging: durable outbox/inbox/delivery records plus a deterministic WeChat simulator;
+  Checkpoint 5 expiry events are dispatched through the same worker.
 
 `docs/external-services.md` is the behavioral-contract entry point for external
 service adapters; TypeScript ports are authoritative for method signatures.
@@ -348,3 +355,46 @@ instead of masking the issue with manual edits.
 4. `docs/Architect.md`
 5. `CONTEXT.md`
 6. `docs/external-services.md`
+
+## 15. Checkpoint 6 fresh-checkout and operations acceptance
+
+A fresh checkout omits the ignored `feature_specs.tsv`, but can build and verify
+all committed code:
+
+```bash
+npm ci
+DB="$(mktemp -d)/ecommerce-cp6.sqlite"
+npm run db:migrate -- --database "$DB"
+npm run db:migrate -- --database "$DB"
+npm run db:seed -- --database "$DB"
+npm run db:seed -- --database "$DB"
+sqlite3 "$DB" 'PRAGMA foreign_key_check; PRAGMA integrity_check;'
+npm run typecheck
+npm test
+npm run build
+npm run quality:release
+DATABASE_PATH="$DB" PORT=3196 npm start
+```
+
+From another terminal, check `curl -fsS http://127.0.0.1:3196/api/health`,
+`/api/products`, `/api/notifications`, and `/`, then stop the server. The
+notification timer scans reminders and processes up to 100 events every 30
+seconds; business mutations also process one bounded batch before completing.
+
+Operations queries:
+
+```sql
+select count(*) from outbox_events where published_at is null and dead_lettered_at is null;
+select id,event_type,attempts,last_error,dead_lettered_at
+from outbox_events where dead_lettered_at is not null order by occurred_at;
+select channel,status,count(*) from notification_deliveries group by channel,status;
+```
+
+For local recovery, back up the SQLite file, correct the external cause, then
+clear `dead_lettered_at` and reset `attempts`/`available_at` only for events that
+must be replayed; preserve event rows and business keys. This baseline has no
+admin console, metrics exporter, real WeChat credentials/signature validation,
+distributed-worker coordination, online database backup, or automatic dead-letter
+replay. The 250-request/25-parallel `quality:release` probe measures one process
+through Fastify inject; it does not establish 1,000/2,000 network concurrency,
+an SLA, or external compliance.

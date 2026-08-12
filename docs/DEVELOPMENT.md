@@ -3,7 +3,7 @@
 English version: [DEVELOPMENT.en.md](./DEVELOPMENT.en.md)
 
 > 更新日期：2026-08-12
-> 当前基线：Checkpoint 5（寄售、寄存与核销）已完成，下一阶段为 Checkpoint 6（通知与发布质量）。
+> 当前基线：Checkpoint 5（寄售、寄存与核销）和 Checkpoint 6（通知与发布质量）已完成并集成。
 
 ## 1. 项目概览
 
@@ -14,6 +14,7 @@ EcommerceDemo 是一个可在本地浏览器运行的移动端优先电商 Demo�
 - 模拟手机号/微信身份、充值、余额、积分、等级和优惠券；
 - 代拼报价、下单、接单、制作进度、沟通、交付和售后；
 - 寄售审核/上架/结算/提现、寄存凭证/续期/逾期/取出，以及多场景门店核销和 CSV 审计；
+- 事务 outbox、会员消息中心、已读状态、营销偏好和到期提醒；
 - SQLite 迁移、幂等种子、审计流水、事务和外部服务模拟器。
 
 需求唯一基线是本地文件 `docs/feature_specs.tsv`。出于项目约定，该文件有意加入
@@ -106,6 +107,9 @@ npm test
 # 类型检查及 Web 生产构建
 npm run build
 
+# V1 关键路径、安全响应头与有界本地性能诊断
+npm run quality:release
+
 # 迁移指定数据库
 npm run db:migrate -- --database data/ecommerce.sqlite
 
@@ -177,7 +181,7 @@ React UI
 6. Custom Work
 7. Consignment & Storage（Checkpoint 5）
 8. Fulfillment & Verification（Checkpoint 5）
-9. Notification（Checkpoint 6 扩展）
+9. Notification（Checkpoint 6 已实现：通用事件 port、SQLite inbox/偏好、租约 worker 与微信消息模拟器；不依赖 Checkpoint 5 表）
 
 跨上下文写操作应由应用用例编排，并在同一个 Unit of Work 中完成需要原子性的
 数据库变更。
@@ -230,14 +234,14 @@ sqlite3 "$DB" 'PRAGMA foreign_key_check; PRAGMA integrity_check;'
 - 支付与退款：稳定的幂等 provider ID；
 - 图片存储：`local-object://` 引用；
 - 物流：固定 carrier/tracking 事件；
-- 消息：内存投递记录加数据库 outbox。
 - 提现/分账：稳定请求 ID 与 T+1 时间的确定性本地模拟；
 
-Checkpoint 5 的到期扫描只把寄售 7 天前、寄存 3 天前和逾期事件写入
-`outbox_events`。消息派发、重试和会员收件箱属于 Checkpoint 6。
+Checkpoint 5 的到期扫描把寄售 7 天前、寄存 3 天前和逾期事件写入
+`outbox_events`，由 Checkpoint 6 worker 派发到会员收件箱和模拟微信渠道。
 
 核销日志导出使用 UTF-8 CSV（`GET /api/verification-logs.csv`），可直接由
 Excel 打开；当前平面表无需新增 XLSX 依赖。
+- 消息：数据库 outbox/inbox/投递记录加确定性微信消息模拟器。
 
 `docs/external-services.md` 是外部服务 adapter 的行为契约入口；TypeScript port
 是方法签名的权威来源。新增真实 adapter 前必须同时阅读行为契约、port、调用用例和
@@ -325,3 +329,41 @@ curl -fsS http://127.0.0.1:3000/api/health
 4. `docs/Architect.md`
 5. `CONTEXT.md`
 6. `docs/external-services.md`
+
+## 15. Checkpoint 6 fresh checkout 与运维验收
+
+全新 checkout 不包含 ignored 的 `feature_specs.tsv`，但可完整构建和验收已提交代码：
+
+```bash
+npm ci
+DB="$(mktemp -d)/ecommerce-cp6.sqlite"
+npm run db:migrate -- --database "$DB"
+npm run db:migrate -- --database "$DB"
+npm run db:seed -- --database "$DB"
+npm run db:seed -- --database "$DB"
+sqlite3 "$DB" 'PRAGMA foreign_key_check; PRAGMA integrity_check;'
+npm run typecheck
+npm test
+npm run build
+npm run quality:release
+DATABASE_PATH="$DB" PORT=3196 npm start
+```
+
+另一个终端检查 `curl -fsS http://127.0.0.1:3196/api/health`、
+`/api/products`、`/api/notifications` 和 `/`，然后停止服务。消息 worker 默认每
+30 秒扫描提醒并处理最多 100 条；业务 mutation 也在响应完成前处理一个有界批次。
+
+运维检查：
+
+```sql
+select count(*) from outbox_events where published_at is null and dead_lettered_at is null;
+select id,event_type,attempts,last_error,dead_lettered_at
+from outbox_events where dead_lettered_at is not null order by occurred_at;
+select channel,status,count(*) from notification_deliveries group by channel,status;
+```
+
+本地恢复方法是先备份 SQLite 文件，再修复外部原因，并为需要重放的死信清空
+`dead_lettered_at`、重置 `attempts`/`available_at`；不要删除事件或改业务键。
+当前基线没有管理后台、指标采集、真实微信凭据、签名校验、分布式 worker 协调、
+数据库在线备份或自动死信重放。`quality:release` 的 250 请求/25 并行探针只衡量
+单进程 Fastify inject，不代表网络环境中的 1000/2000 并发、SLA 或外部合规。

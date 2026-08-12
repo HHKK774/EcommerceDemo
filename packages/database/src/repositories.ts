@@ -140,18 +140,18 @@ class SqliteOrderRepository implements OrderRepository {
     await this.db.insertInto('payments').values({ id: input.paymentId, order_id: input.id, provider: 'demo', provider_payment_id: null, amount_minor: input.totalMinor, currency: input.currency, status: 'pending', idempotency_key: `payment:${input.idempotencyKey}`, paid_at: null }).execute();
     if (input.adjustments.length) await this.db.insertInto('order_adjustments').values(input.adjustments.map((adjustment) => ({ id: crypto.randomUUID(), order_id: input.id, type: adjustment.type, amount_minor: adjustment.amountMinor, source_id: adjustment.sourceId, label: adjustment.label, business_key: `adjustment:${input.id}:${adjustment.type}` }))).execute();
     await this.db.insertInto('order_status_history').values({ id: crypto.randomUUID(), order_id: input.id, from_status: null, to_status: 'pending_payment', reason: 'checkout', actor_type: 'member', idempotency_key: `order-created:${input.idempotencyKey}` }).execute();
-    await this.writeOutbox(input.id, 'order.created', `outbox:order-created:${input.idempotencyKey}`);
+    await this.writeOutbox(input.id, 'order.created', `outbox:order-created:${input.idempotencyKey}`,new Date(new Date(input.expiresAt).getTime()-15*60_000).toISOString());
     return (await this.findById(input.id))!;
   }
   async transition(input: Parameters<OrderRepository['transition']>[0]) {
     const duplicate = await this.db.selectFrom('order_status_history').select('id').where('idempotency_key','=',input.idempotencyKey).executeTakeFirst();
     if (duplicate) return (await this.findById(input.orderId))!;
-    const now = new Date().toISOString();
+    const now = input.now;
     const result = await this.db.updateTable('orders').set({ status: input.to, updated_at: now }).where('id','=',input.orderId).where('status','=',input.from).executeTakeFirst();
     if (Number(result.numUpdatedRows) === 0) throw new Error('Concurrent or invalid order transition');
     await this.db.insertInto('order_status_history').values({ id: crypto.randomUUID(), order_id: input.orderId, from_status: input.from, to_status: input.to, reason: input.reason, actor_type: input.actorType, idempotency_key: input.idempotencyKey }).execute();
     if (input.to === 'cancelled') await this.synchronizeCustomCancellation(input, now);
-    await this.writeOutbox(input.orderId, `order.${input.to}`, `outbox:${input.idempotencyKey}`);
+    await this.writeOutbox(input.orderId, `order.${input.to}`, `outbox:${input.idempotencyKey}`,now);
     return (await this.findById(input.orderId))!;
   }
   async markPaymentSucceeded(input: Parameters<OrderRepository['markPaymentSucceeded']>[0]) {
@@ -190,7 +190,7 @@ class SqliteOrderRepository implements OrderRepository {
       idempotency_key:`custom-outbox:${input.idempotencyKey}`,last_error:null,
     }).onConflict((oc)=>oc.column('idempotency_key').doNothing()).execute();
   }
-  private async writeOutbox(orderId: string, eventType: string, key: string) { await this.db.insertInto('outbox_events').values({ id: crypto.randomUUID(), aggregate_type: 'order', aggregate_id: orderId, event_type: eventType, payload_json: JSON.stringify({ orderId }), claimed_at: null, published_at: null, attempts: 0, idempotency_key: key, last_error: null }).onConflict((oc) => oc.column('idempotency_key').doNothing()).execute(); }
+  private async writeOutbox(orderId: string, eventType: string, key: string,now:string) { await this.db.insertInto('outbox_events').values({ id: crypto.randomUUID(), aggregate_type: 'order', aggregate_id: orderId, event_type: eventType, payload_json: JSON.stringify({ orderId }),occurred_at:now,available_at:now, claimed_at: null, published_at: null, attempts: 0, idempotency_key: key, last_error: null }).onConflict((oc) =>oc.column('idempotency_key').doNothing()).execute(); }
 }
 
 export class SqliteBenefitsRepository implements BenefitsRepository {
@@ -285,6 +285,7 @@ export class SqliteBenefitsRepository implements BenefitsRepository {
       await this.db.updateTable('point_ledger').set({ remaining_points: 0 }).where('id','=',batch.id).where('remaining_points','=',batch.remaining_points).execute();
       await this.db.updateTable('point_accounts').set((eb) => ({ balance: eb('balance','-',amount), version: eb('version','+',1), updated_at: now })).where('member_id','=',memberId).execute();
       await this.db.insertInto('point_ledger').values({ id: crypto.randomUUID(), member_id: memberId, points: -amount, balance_after: account.balance-amount, remaining_points: 0, type: 'expiry', reference_type: 'point_batch', reference_id: batch.id, business_key: `expire:${batch.id}`, expires_at: null, created_at: now }).onConflict((oc) => oc.column('business_key').doNothing()).execute();
+      await this.outbox(memberId,'member.points_expired',`outbox:points-expired:${batch.id}`,{memberId,points:amount});
       expired += amount;
     }
     return expired;
@@ -294,6 +295,7 @@ export class SqliteBenefitsRepository implements BenefitsRepository {
     const definition = await this.db.selectFrom('coupon_definitions').select(['id','validity_days']).where('id','=',input.definitionId).where('status','=','active').executeTakeFirst();
     if (!definition) throw new Error('Coupon definition not found');
     await this.db.insertInto('member_coupons').values({ id: crypto.randomUUID(), definition_id: definition.id, member_id: input.memberId, status: 'available', issued_by: input.issuedBy, issue_business_key: input.businessKey, valid_from: input.now, expires_at: new Date(new Date(input.now).getTime()+definition.validity_days*86400_000).toISOString(), reserved_order_id: null, used_order_id: null, used_at: null, created_at: input.now, updated_at: input.now }).onConflict((oc) => oc.column('issue_business_key').doNothing()).execute();
+    await this.outbox(input.memberId,'member.coupon_issued',`outbox:coupon-issued:${input.businessKey}`,{memberId:input.memberId,definitionId:input.definitionId});
   }
 
   async quote(memberId: string, subtotalMinor: number, couponId: string | undefined, now: string): Promise<BenefitQuote> {

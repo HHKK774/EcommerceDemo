@@ -93,6 +93,7 @@ export class CommerceService {
     if (order.status === 'paid') return order;
     if (order.status !== 'pending_payment') throw new CommerceError('INVALID_STATE', 'Order is not pending payment');
     const result = input.paymentMethod === 'balance' ? {providerPaymentId:`balance:${order.id}`} : await this.options.paymentGateway.confirmSuccess({ orderId: order.id, orderNumber: order.orderNumber, amountMinor: order.totalMinor, currency: order.currency, idempotencyKey: input.idempotencyKey });
+    const now=this.now().toISOString();
     return this.options.unitOfWork.withTransaction(async (repositories) => {
       const current = await repositories.orders.findById(order.id);
       if (!current) throw new CommerceError('NOT_FOUND', 'Order not found');
@@ -105,7 +106,7 @@ export class CommerceService {
       }
       await repositories.orders.markPaymentSucceeded({ orderId: current.id, providerPaymentId: result.providerPaymentId, paidAt: this.now().toISOString(), idempotencyKey: input.idempotencyKey });
       await repositories.benefits.applyPaidOrder(current.memberId, current.id, current.totalMinor, this.now().toISOString());
-      return repositories.orders.transition({ orderId: current.id, from: 'pending_payment', to: 'paid', reason: 'simulated_payment_success', actorType: 'payment', idempotencyKey: `order-paid:${input.idempotencyKey}` });
+      return repositories.orders.transition({ orderId: current.id, from: 'pending_payment', to: 'paid', reason: 'simulated_payment_success', actorType: 'payment', idempotencyKey: `order-paid:${input.idempotencyKey}`,now });
     });
   }
 
@@ -136,6 +137,7 @@ export class CommerceService {
   }
 
   private releaseAndCancel(memberId: string, orderId: string, reason: string, actorType: 'member' | 'system', idempotencyKey: string): Promise<OrderRecord> {
+    const now=this.now().toISOString();
     return this.options.unitOfWork.withTransaction(async (repositories) => {
       const current = await repositories.orders.findById(orderId);
       if (!current || current.memberId !== memberId) throw new CommerceError('NOT_FOUND', 'Order not found');
@@ -150,7 +152,7 @@ export class CommerceService {
       }
       await repositories.orders.markPaymentCancelled(current.id);
       await repositories.benefits.releaseOrderCoupon(current.id, this.now().toISOString());
-      return repositories.orders.transition({ orderId: current.id, from: 'pending_payment', to: 'cancelled', reason, actorType, idempotencyKey: `order-cancelled:${idempotencyKey}` });
+      return repositories.orders.transition({ orderId: current.id, from: 'pending_payment', to: 'cancelled', reason, actorType, idempotencyKey: `order-cancelled:${idempotencyKey}`,now });
     });
   }
 

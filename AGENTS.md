@@ -2,7 +2,7 @@
 This repo aims to produce a web service with basic e-commerce features. The demo version should be able to start a server locally and access from the browser.
 
 # Current Project State
-- Checkpoint 5 (consignment, storage, and verification / 寄售寄存与核销) is implemented and verified.
+- Checkpoints 5 and 6 are implemented, integrated, and verified.
 - The agreed stack and persistence design are recorded in `./docs/Architect.md`.
 - Developer setup and workflow guidance are recorded in `./docs/DEVELOPMENT.md`
   (Chinese) and `./docs/DEVELOPMENT.en.md` (English).
@@ -23,14 +23,18 @@ This repo aims to produce a web service with basic e-commerce features. The demo
 - Checkpoint 5 adds consignment/storage policies and lifecycles, custom-work
   snapshot transfer, financial settlement/withdrawal, expiring one-time
   verification, audit/CSV, deterministic payout simulation, APIs, and a minimum UI.
-- The next phase is Checkpoint 6: notifications and release quality. Start it in
-  a separate task; do not fold it into Checkpoint 5 maintenance.
+- Checkpoint 6 adds transactional outbox leasing/retry/dead-letter handling,
+  member inbox/read state/preferences, reminders, a deterministic WeChat message
+  simulator, notification APIs/UI, and executable release-quality checks.
+- Checkpoint 5 events are dispatched through the Checkpoint 6 notification
+  worker; preserve this integration when changing either bounded context.
 
 # Development Environment and Commands
 - Required: Node.js 24+, npm, and SQLite. Verified with Node 26, npm 11, SQLite 3.51.
 - Install: `npm install`
 - Typecheck: `npm run typecheck`
 - Tests: `npm test`
+- Release check: `npm run quality:release`
 - Development (API + Vite): `npm run dev`, then open `http://127.0.0.1:5173`
 - Production build/start: `npm run build && npm start`, then open
   `http://127.0.0.1:3000`

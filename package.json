@@ -13,7 +13,8 @@
     "typecheck": "tsc -b --pretty false && npm run typecheck -w @ecommerce/web",
     "test": "vitest run",
     "db:migrate": "node --import tsx packages/database/src/cli/migrate.ts",
-    "db:seed": "node --import tsx packages/database/src/cli/seed.ts"
+    "db:seed": "node --import tsx packages/database/src/cli/seed.ts",
+    "quality:release": "node --import tsx scripts/release-check.ts"
   },
   "engines": {
     "node": ">=24"

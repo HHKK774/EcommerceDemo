@@ -158,6 +158,23 @@ Completion record (2026-08-12):
 Exit criterion: V1 critical flows pass API and browser tests and the documented
 local startup path works from a fresh checkout.
 
+Completion record (2026-08-12):
+
+- Added migration `006` for inbox/preferences/delivery records and outbox
+  claim leases, retry scheduling, failure details, and dead-letter state.
+- Added generic notification event/store/gateway ports, a SQLite worker, a
+  deterministic WeChat simulator, system/marketing policy, and deduplicated
+  seven-day point/coupon reminders.
+- Connected member, retail-order, custom-work, consignment, and storage events;
+  progress messages preserve image references and Checkpoint 5 expiry reminders
+  resolve to the owning member without changing its application port.
+- Added inbox/read/preference/maintenance APIs and a mobile message-center UI
+  with immediate mutation refresh, persisted reload state, accessibility, dark
+  mode, responsive layout, and load recovery.
+- Added an executable release check for the critical API/browser data path,
+  security headers, and a bounded local performance diagnostic with explicit
+  non-production scope.
+
 ## Idempotence rules
 
 - Migration and seed commands are safe to rerun.

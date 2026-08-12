@@ -175,3 +175,27 @@ export read this same record set.
 
 A message addressed to a Member. System notifications are mandatory; marketing
 delivery respects the Member's preference.
+
+## Notification Event
+
+A provider-neutral, idempotent fact written to the Transactional Outbox in the
+same transaction as its business change. Future contexts publish this contract
+without depending on inbox tables or message-provider details.
+
+## Transactional Outbox Claim
+
+A bounded worker lease on an unpublished Notification Event. The lease has an
+owner and expiry, increments the attempt count, and may be reclaimed after
+expiry. Success publishes once; bounded failures retain the last error and move
+the event to dead-letter state.
+
+## Member Inbox
+
+The durable in-app view of delivered notifications, including unread/read state,
+category, optional link, and progress-image references. Refreshing the browser
+re-queries this SQLite state.
+
+## Notification Preference
+
+A Member setting controlling marketing messages only. System messages remain
+mandatory and are materialized regardless of this setting.

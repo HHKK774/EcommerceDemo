@@ -156,7 +156,7 @@ export interface OrderRepository {
   listByMember(memberId: Id): Promise<readonly OrderRecord[]>;
   listExpiredPending(now: string): Promise<readonly OrderRecord[]>;
   create(input: CreateOrderInput): Promise<OrderRecord>;
-  transition(input: { orderId: Id; from: OrderStatus; to: OrderStatus; reason: string; actorType: 'member' | 'system' | 'payment'; idempotencyKey: string }): Promise<OrderRecord>;
+  transition(input: { orderId: Id; from: OrderStatus; to: OrderStatus; reason: string; actorType: 'member' | 'system' | 'payment'; idempotencyKey: string; now:string }): Promise<OrderRecord>;
   markPaymentSucceeded(input: { orderId: Id; providerPaymentId: string; paidAt: string; idempotencyKey: string }): Promise<void>;
   markPaymentCancelled(orderId: Id): Promise<void>;
 }

@@ -1,6 +1,6 @@
 # EcommerceDemo Architecture
 
-> Status: Checkpoint 5 consignment, storage, and verification implemented.
+> Status: Checkpoints 5 and 6 are implemented and integrated.
 > Last updated: 2026-08-12.
 
 ## 1. Goal
@@ -591,8 +591,50 @@ for dispatch, retry, inbox, and channel preferences.
 network access. Fastify routes and the mobile-first “寄售寄存” page return and
 apply persisted DTOs after every write, then reload the same list/log endpoints.
 
-Completion verification is recorded in `implementation-plan.md`. Checkpoint 6
-notification delivery and release-hardening work was not implemented here.
+Completion verification is recorded in `implementation-plan.md`.
+
+## 15. Checkpoint 6 — notifications and release quality
+
+Migration `006_notifications_release_quality` follows the Checkpoint 5 migration
+without requiring its tables. It upgrades the original `outbox_events` table with worker
+lease ownership/expiry, bounded attempts and dead-letter state, then adds
+`notifications`, `notification_preferences`, and `notification_deliveries`.
+Unique event, notification, reminder, and channel-delivery keys make replay
+converge. Migration `006` follows the repository's existing maintenance `005`;
+its SQL depends only on the earlier member/order/outbox foundation, so the
+Checkpoint 5 domain model remains decoupled from the worker schema.
+
+`NotificationEventPublisher` is the generic producer port for bounded contexts.
+Producers enqueue an event in the same transaction as their business
+change. `SqliteNotificationStore` atomically claims eligible rows with a bounded
+lease, increments attempts, resolves the target member, materializes the inbox
+record, and records both mini-program inbox and WeChat simulator delivery.
+Transient errors clear the lease and schedule exponential backoff; the fifth
+failure records `dead_lettered_at` and retains `last_error`. A deterministic
+provider delivery ID and database delivery key make retries idempotent.
+
+System messages ignore the marketing preference. Marketing events are completed
+without inbox or provider delivery when disabled. The reminder scanner emits
+deduplicated seven-day point and coupon expiry events. Existing recharge, level,
+coupon, retail-order, custom acceptance/progress/image, shipping/pickup, and
+delivery transitions emit notification events from their established
+transactions. Consignment/storage expiry events are resolved to their owning
+member by the notification store without coupling the application port to their
+tables; their dispatch is covered by an integrated test.
+
+The API exposes inbox/read/preference operations, a generic local message enqueue
+endpoint, and explicit worker/reminder maintenance routes. Business mutations
+run a bounded worker batch before the response finishes, so a following query
+and UI refresh observe the committed notification. The React UI adds a responsive
+message center, unread indicator, read actions, marketing switch, deep links,
+retryable load errors, visible focus, ARIA state, dark color scheme, and reduced
+motion support.
+
+Release quality is executable through `npm run quality:release`. It checks the
+catalog → cart → checkout → payment → inbox → read/refresh path, baseline browser
+security headers, and a bounded in-process latency probe. The probe is a local
+Fastify-inject diagnostic, not evidence of 1,000/2,000 concurrent clients,
+network capacity, provider reliability, or regulatory compliance.
 
 Verified on 2026-08-12 with Node `v26.0.0`, npm `11.12.1`, and SQLite `3.51.0`:
 
@@ -615,5 +657,29 @@ production /                                       built React HTML served
 Known fixture limitations: payout/split settlement never leaves the process;
 review timing is auditable but no 24-hour SLA worker escalates it; storage and
 consignment fees are calculated/recorded but not collected through a separate
-payment flow; reminder outbox rows are not dispatched until Checkpoint 6; and
+payment flow; reminder outbox rows are dispatched by the Checkpoint 6 worker; and
 CSV, rather than native XLSX, is the supported flat-log export.
+
+Checkpoint 6 independent verification before integration:
+
+```test
+fresh file migration twice / seed twice             passed
+PRAGMA foreign_key_check                             no violations
+PRAGMA integrity_check                               ok
+migration ledger                                     6 entries through 006
+npm run typecheck                                    passed
+npm test                                             45 tests passed
+npm run build                                        passed (JS 67.58 kB gzip)
+npm audit --omit=dev --audit-level=high              0 vulnerabilities
+npm run quality:release                              250 requests, 25 max parallel,
+                                                     22.8 ms total, p95 2.7 ms
+production localhost smoke                           health/catalog/inbox/HTML passed
+in-app browser smoke                                 catalog/message empty state,
+                                                     marketing toggle + reload passed
+security response headers                            nosniff/DENY/no-referrer/
+                                                     restricted permissions passed
+```
+
+The performance numbers above are one observed in-process run on the local
+development machine. They are retained only as a regression reference and carry
+none of the concurrency or compliance claims excluded above.
