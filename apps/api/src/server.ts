@@ -1,4 +1,4 @@
-import { DemoAuthGateway,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoPaymentGateway, CommerceService,CustomWorkService, MembershipService } from '@ecommerce/application';
+import { DemoAuthGateway,DemoSmsGateway,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoPaymentGateway, CommerceService,CustomWorkService, MembershipService } from '@ecommerce/application';
 import { migrateToLatest, openDatabase, seedDatabase,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork } from '@ecommerce/database';
 import fastifyStatic from '@fastify/static';
 import { existsSync, mkdirSync } from 'node:fs';
@@ -13,7 +13,7 @@ await seedDatabase(db);
 const unitOfWork = new SqliteUnitOfWork(db);
 const paymentGateway = new DemoPaymentGateway();
 const service = new CommerceService({ unitOfWork, paymentGateway });
-const membership = new MembershipService({ unitOfWork, paymentGateway, authGateway: new DemoAuthGateway() });
+const membership = new MembershipService({ unitOfWork, paymentGateway, authGateway: new DemoAuthGateway(), smsGateway:new DemoSmsGateway() });
 const objectStorage=new DemoObjectStorage();
 const custom=new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,objectStorage),paymentGateway,objectStorage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway()});
 const app = createApp(service,membership,custom);

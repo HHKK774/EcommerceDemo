@@ -15,6 +15,7 @@ export interface MemberBenefitSnapshot {
   member: { id: Id; memberNumber: string; nickname: string; level: { id: Id; code: string; name: string; rank: number; discountBps: number; pointMultiplierBps: number }; cumulativeRechargeMinor: number; cumulativeSpendMinor: number };
   balanceMinor: number;
   points: number;
+  identities: readonly { provider: IdentityProvider; subject: string; verifiedAt: string | null }[];
   nextLevel: { name: string; rechargeThresholdMinor: number; spendThresholdMinor: number } | null;
   coupons: readonly { id: Id; name: string; amountMinor: number; minimumSpendMinor: number; status: 'available' | 'reserved' | 'used' | 'expired'; expiresAt: string }[];
   balanceLedger: readonly { amountMinor: number; balanceAfterMinor: number; type: string; referenceId: string; createdAt: string }[];
@@ -190,14 +191,18 @@ export interface PaymentGateway {
   refund(input:{orderId:Id;amountMinor:number;currency:string;idempotencyKey:string}):Promise<{providerRefundId:string}>;
 }
 export interface AuthGateway {
-  phoneSubject(input: { phone: string; code: string }): Promise<string>;
   wechatSubject(input: { code: string }): Promise<string>;
 }
+export interface SmsGateway { sendPhoneCode(input:{phone:string;code:string;deliveryKey:string}):Promise<{deliveryId:string}>; }
 
 export interface BenefitsRepository {
   overview(memberId: Id, now: string): Promise<MemberBenefitSnapshot>;
   findMemberByIdentity(provider: IdentityProvider, subject: string): Promise<Id | undefined>;
   bindIdentity(memberId: Id, provider: IdentityProvider, subject: string, now: string): Promise<void>;
+  createPhoneChallenge(input:{id:Id;phone:string;codeHash:string;expiresAt:string;now:string}):Promise<void>;
+  markPhoneChallengeDelivered(input:{id:Id;deliveryId:string;now:string}):Promise<void>;
+  markPhoneChallengeDeliveryFailed(id:Id,now:string):Promise<void>;
+  consumePhoneChallenge(input:{phone:string;codeHash:string;now:string}):Promise<boolean>;
   createRecharge(input: { id: Id; memberId: Id; amountMinor: number; idempotencyKey: string; now: string }): Promise<RechargeRecord>;
   completeRecharge(input: { rechargeId: Id; callbackKey: string; providerPaymentId: string; paidAt: string }): Promise<RechargeRecord>;
   redeemPoints(input: { memberId: Id; points: number; businessKey: string; now: string }): Promise<MemberBenefitSnapshot>;

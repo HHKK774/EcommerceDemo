@@ -1,4 +1,4 @@
-import { CommerceService,CustomWorkService,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoAuthGateway, DemoPaymentGateway, MembershipService } from '@ecommerce/application';
+import { CommerceService,CustomWorkService,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoAuthGateway, DemoPaymentGateway, DemoSmsGateway, MembershipService } from '@ecommerce/application';
 import { migrateToLatest, openDatabase, seedDatabase,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork } from '@ecommerce/database';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Kysely } from 'kysely';
@@ -13,7 +13,7 @@ describe('commerce HTTP API', () => {
     await migrateToLatest(db); await seedDatabase(db);
     const unitOfWork=new SqliteUnitOfWork(db); const paymentGateway=new DemoPaymentGateway(); const now=()=>new Date('2026-08-10T10:00:00.000Z');
     const storage=new DemoObjectStorage();
-    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),now}),new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,storage),paymentGateway,objectStorage:storage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway(),now}));
+    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),smsGateway:new DemoSmsGateway(),now}),new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,storage),paymentGateway,objectStorage:storage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway(),now}));
   });
   afterEach(async () => { await app.close(); await db.destroy(); });
 
@@ -54,8 +54,19 @@ describe('commerce HTTP API', () => {
   });
 
   it('exposes simulated identity, recharge, points, coupon and member benefit APIs', async () => {
-    expect((await app.inject({method:'POST',url:'/api/auth/phone',payload:{phone:'13800000000',code:'123456'}})).statusCode).toBe(200);
-    expect((await app.inject({method:'POST',url:'/api/auth/wechat',payload:{code:'demo-api'}})).statusCode).toBe(200);
+    const challenge=await app.inject({method:'POST',url:'/api/auth/phone/code',payload:{phone:'13800000000'}});
+    expect(challenge.statusCode).toBe(200);
+    expect(challenge.json()).toMatchObject({phone:'13800000000',deliveryId:expect.stringMatching(/^demo-sms:/)});
+    expect(challenge.json()).not.toHaveProperty('demoCode');
+    const swappedPhone=await app.inject({method:'POST',url:'/api/auth/phone',payload:{phone:'13900000000',code:'123456'}});
+    expect(swappedPhone.statusCode).toBe(400);
+    expect(swappedPhone.json()).toMatchObject({error:'INVALID_IDENTITY'});
+    const phone=await app.inject({method:'POST',url:'/api/auth/phone',payload:{phone:'13800000000',code:'123456'}});
+    expect(phone.statusCode).toBe(200);
+    expect(phone.json().identities).toEqual(expect.arrayContaining([expect.objectContaining({provider:'phone',subject:'13800000000'})]));
+    const wechat=await app.inject({method:'POST',url:'/api/auth/wechat',payload:{code:'demo-api'}});
+    expect(wechat.statusCode).toBe(200);
+    expect(wechat.json().identities).toEqual(expect.arrayContaining([expect.objectContaining({provider:'phone'}),expect.objectContaining({provider:'wechat'})]));
     const recharge=await app.inject({method:'POST',url:'/api/recharges',payload:{amountMinor:10000,idempotencyKey:'api-recharge'}});
     expect(recharge.statusCode).toBe(201); expect(recharge.json()).toMatchObject({amountMinor:10000,status:'succeeded'});
     const duplicate=await app.inject({method:'POST',url:'/api/recharges',payload:{amountMinor:10000,idempotencyKey:'api-recharge'}});

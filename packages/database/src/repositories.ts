@@ -181,6 +181,7 @@ export class SqliteBenefitsRepository implements BenefitsRepository {
       .select(['m.id','m.member_number','m.nickname','m.cumulative_recharge_minor','m.cumulative_spend_minor','l.id as level_id','l.code','l.name','l.rank','l.discount_bps','l.point_multiplier_bps']).where('m.id','=',memberId).executeTakeFirstOrThrow();
     const balance = await this.db.selectFrom('balance_accounts').select('balance_minor').where('member_id','=',memberId).executeTakeFirstOrThrow();
     const points = await this.db.selectFrom('point_accounts').select('balance').where('member_id','=',memberId).executeTakeFirstOrThrow();
+    const identities = await this.db.selectFrom('auth_identities').select(['provider','provider_subject','verified_at']).where('member_id','=',memberId).where('provider','in',['phone','wechat']).orderBy('provider').execute();
     const next = await this.db.selectFrom('member_levels').select(['name','recharge_threshold_minor','spend_threshold_minor']).where('rank','>',member.rank).orderBy('rank').executeTakeFirst();
     const coupons = await this.db.selectFrom('member_coupons as mc').innerJoin('coupon_definitions as cd','cd.id','mc.definition_id').select(['mc.id','cd.name','cd.amount_minor','cd.minimum_spend_minor','mc.status','mc.expires_at']).where('mc.member_id','=',memberId).orderBy('mc.expires_at').execute();
     const balanceLedger = await this.db.selectFrom('balance_ledger').select(['amount_minor','balance_after_minor','type','reference_id','created_at']).where('member_id','=',memberId).orderBy('created_at','desc').limit(20).execute();
@@ -188,6 +189,7 @@ export class SqliteBenefitsRepository implements BenefitsRepository {
     return {
       member: { id: member.id, memberNumber: member.member_number, nickname: member.nickname, level: { id: member.level_id, code: member.code, name: member.name, rank: member.rank, discountBps: member.discount_bps, pointMultiplierBps: member.point_multiplier_bps }, cumulativeRechargeMinor: member.cumulative_recharge_minor, cumulativeSpendMinor: member.cumulative_spend_minor },
       balanceMinor: balance.balance_minor, points: points.balance,
+      identities: identities.map((row) => ({ provider: row.provider as IdentityProvider, subject: row.provider_subject, verifiedAt: row.verified_at })),
       nextLevel: next ? { name: next.name, rechargeThresholdMinor: next.recharge_threshold_minor, spendThresholdMinor: next.spend_threshold_minor } : null,
       coupons: coupons.map((row) => ({ id: row.id, name: row.name, amountMinor: row.amount_minor, minimumSpendMinor: row.minimum_spend_minor, status: row.status as 'available'|'reserved'|'used'|'expired', expiresAt: row.expires_at })),
       balanceLedger: balanceLedger.map((row) => ({ amountMinor: row.amount_minor, balanceAfterMinor: row.balance_after_minor, type: row.type, referenceId: row.reference_id, createdAt: row.created_at })),
@@ -198,6 +200,22 @@ export class SqliteBenefitsRepository implements BenefitsRepository {
   async findMemberByIdentity(provider: IdentityProvider, subject: string) { return (await this.db.selectFrom('auth_identities').select('member_id').where('provider','=',provider).where('provider_subject','=',subject).executeTakeFirst())?.member_id; }
   async bindIdentity(memberId: string, provider: IdentityProvider, subject: string, now: string) {
     await this.db.insertInto('auth_identities').values({ id: crypto.randomUUID(), member_id: memberId, provider, provider_subject: subject, verified_at: now, created_at: now, updated_at: now }).onConflict((oc) => oc.columns(['provider','provider_subject']).doUpdateSet({ verified_at: now, updated_at: now })).execute();
+  }
+  async createPhoneChallenge(input:{id:string;phone:string;codeHash:string;expiresAt:string;now:string}) {
+    await this.db.updateTable('phone_verification_challenges').set({status:'superseded',updated_at:input.now}).where('phone','=',input.phone).where('purpose','=','bind_identity').where('status','in',['pending_delivery','delivered']).execute();
+    await this.db.insertInto('phone_verification_challenges').values({id:input.id,phone:input.phone,purpose:'bind_identity',code_hash:input.codeHash,status:'pending_delivery',delivery_id:null,failed_attempts:0,expires_at:input.expiresAt,consumed_at:null,created_at:input.now,updated_at:input.now}).execute();
+  }
+  async markPhoneChallengeDelivered(input:{id:string;deliveryId:string;now:string}) {
+    const result=await this.db.updateTable('phone_verification_challenges').set({status:'delivered',delivery_id:input.deliveryId,updated_at:input.now}).where('id','=',input.id).where('status','=','pending_delivery').executeTakeFirst();
+    if(Number(result.numUpdatedRows)!==1)throw new Error('Phone challenge is not pending delivery');
+  }
+  async markPhoneChallengeDeliveryFailed(id:string,now:string) { await this.db.updateTable('phone_verification_challenges').set({status:'delivery_failed',updated_at:now}).where('id','=',id).where('status','=','pending_delivery').execute(); }
+  async consumePhoneChallenge(input:{phone:string;codeHash:string;now:string}) {
+    const challenge=await this.db.selectFrom('phone_verification_challenges').select(['id','code_hash']).where('phone','=',input.phone).where('purpose','=','bind_identity').where('status','=','delivered').where('expires_at','>',input.now).where('failed_attempts','<',5).orderBy('created_at','desc').executeTakeFirst();
+    if(!challenge)return false;
+    if(challenge.code_hash!==input.codeHash){await this.db.updateTable('phone_verification_challenges').set((eb)=>({failed_attempts:eb('failed_attempts','+',1),updated_at:input.now})).where('id','=',challenge.id).where('status','=','delivered').where('failed_attempts','<',5).execute();return false;}
+    const result=await this.db.updateTable('phone_verification_challenges').set({status:'consumed',consumed_at:input.now,updated_at:input.now}).where('id','=',challenge.id).where('status','=','delivered').where('code_hash','=',input.codeHash).where('expires_at','>',input.now).where('failed_attempts','<',5).executeTakeFirst();
+    return Number(result.numUpdatedRows)===1;
   }
 
   async createRecharge(input: { id: string; memberId: string; amountMinor: number; idempotencyKey: string; now: string }): Promise<RechargeRecord> {

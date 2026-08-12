@@ -363,6 +363,18 @@ ledger persistence. The minimum browser UI adds identity simulation, member
 overview, recharge, points redemption, coupons, and benefit-aware checkout.
 Checkpoint 4 custom-work behavior is outside this phase.
 
+
+### Durable phone verification correction
+
+Phone verification state is persisted in `phone_verification_challenges` rather
+than owned by the simulator. A challenge stores the exact phone and purpose,
+code digest, delivery state and ID, failed-attempt count, five-minute expiry,
+and single-use consumption timestamp. Creation, supersession, attempt tracking,
+and compare-and-consume execute through the repository/UoW boundary so process
+restart and concurrent verification do not bypass the rules. `SmsGateway` owns
+only code delivery; `DemoSmsGateway` simulates that external side effect with a
+deterministic delivery ID and the fixed local fixture code `123456`.
+
 ### Checkpoint 3 completion
 
 Migration `002_membership_benefits` implements the designed account, ledger,

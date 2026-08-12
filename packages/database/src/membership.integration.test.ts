@@ -1,4 +1,4 @@
-import { CommerceService, DemoAuthGateway, DemoPaymentGateway, MembershipService } from '@ecommerce/application';
+import { CommerceService, DemoAuthGateway, DemoPaymentGateway, DemoSmsGateway, MembershipService } from '@ecommerce/application';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Kysely } from 'kysely';
 import { migrateToLatest, openDatabase, seedDatabase, SqliteUnitOfWork, type Database } from './index.js';
@@ -11,16 +11,29 @@ describe('membership and benefits integration', () => {
   beforeEach(async () => {
     db=openDatabase({filename:':memory:'}); await migrateToLatest(db); await seedDatabase(db);
     const unitOfWork=new SqliteUnitOfWork(db); const paymentGateway=new DemoPaymentGateway();
-    membership=new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),now});
+    membership=new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),smsGateway:new DemoSmsGateway(),now});
     commerce=new CommerceService({unitOfWork,paymentGateway,now});
   });
   afterEach(async()=>db.destroy());
 
   it('binds simulated phone and WeChat identities idempotently', async () => {
+    await membership.sendPhoneCode('13800000000');
+    expect(await db.selectFrom('phone_verification_challenges').select(['phone','status','delivery_id']).executeTakeFirstOrThrow()).toMatchObject({phone:'13800000000',status:'delivered',delivery_id:expect.stringMatching(/^demo-sms:/)});
+    const unitOfWork=new SqliteUnitOfWork(db),paymentGateway=new DemoPaymentGateway();
+    membership=new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),smsGateway:new DemoSmsGateway(),now});
     await membership.login({provider:'phone',phone:'13800000000',code:'123456',memberId:'member-demo'});
+    expect(await db.selectFrom('phone_verification_challenges').select(['status','consumed_at']).where('phone','=','13800000000').executeTakeFirstOrThrow()).toMatchObject({status:'consumed',consumed_at:now().toISOString()});
     await membership.login({provider:'wechat',code:'demo-member',memberId:'member-demo'});
+    await membership.sendPhoneCode('13800000000');
     await membership.login({provider:'phone',phone:'13800000000',code:'123456',memberId:'member-demo'});
     expect(await db.selectFrom('auth_identities').select(({fn})=>fn.countAll<number>().as('count')).where('provider','in',['phone','wechat']).executeTakeFirstOrThrow()).toEqual({count:2});
+  });
+
+  it('rejects an expired persisted phone challenge',async()=>{
+    await membership.sendPhoneCode('13800000001');
+    await db.updateTable('phone_verification_challenges').set({expires_at:'2026-08-11T11:59:59.000Z'}).where('phone','=','13800000001').execute();
+    await expect(membership.login({provider:'phone',phone:'13800000001',code:'123456',memberId:'member-demo'})).rejects.toThrow('Invalid or expired');
+    expect((await db.selectFrom('phone_verification_challenges').select('status').where('phone','=','13800000001').executeTakeFirstOrThrow()).status).toBe('delivered');
   });
 
   it('makes concurrent recharge callbacks idempotent and keeps money auditable', async () => {

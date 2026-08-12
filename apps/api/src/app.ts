@@ -45,6 +45,7 @@ export function createApp(service: CommerceService, membership: MembershipServic
   });
   app.post('/api/maintenance/expire-orders', async () => ({ expired: await service.expirePending() }));
   app.get('/api/member', async () => membership.overview(memberId));
+  app.post('/api/auth/phone/code', async (request) => { const body=z.object({phone:z.string().regex(/^1\d{10}$/)}).parse(request.body); return membership.sendPhoneCode(body.phone); });
   app.post('/api/auth/phone', async (request) => { const body=z.object({phone:z.string().regex(/^1\d{10}$/),code:z.string().length(6)}).parse(request.body); return membership.login({provider:'phone',phone:body.phone,code:body.code,memberId}); });
   app.post('/api/auth/wechat', async (request) => { const body=z.object({code:z.string().min(1)}).parse(request.body); return membership.login({provider:'wechat',code:body.code,memberId}); });
   app.post('/api/recharges', async (request,reply) => { const body=z.object({amountMinor:z.number().int().min(100),idempotencyKey:z.string().min(1).max(100)}).parse(request.body); return reply.code(201).send(await membership.recharge({memberId,...body})); });

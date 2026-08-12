@@ -20,6 +20,7 @@ describe('database foundation', () => {
     const tables = await db.introspection.getTables();
     expect(tables.map((table) => table.name)).toEqual(expect.arrayContaining([
       'members','member_levels','auth_identities','stores','categories','products',
+      'phone_verification_challenges',
       'product_variants','inventories','carts','orders','order_items','payments',
       'order_status_history','outbox_events',
       'balance_accounts','balance_ledger','point_accounts','point_ledger','recharge_orders',

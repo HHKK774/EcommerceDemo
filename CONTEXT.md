@@ -10,6 +10,12 @@ A Member is distinct from the credentials used to sign in.
 A sign-in identity bound to a Member, such as a phone number or WeChat OpenID.
 One Member may have multiple Auth Identities.
 
+## Phone Verification Challenge
+
+A durable, expiring, single-use proof that a verification code was delivered
+for one exact phone and purpose. Challenge lifecycle and verification belong to
+the application/database; the SMS gateway only delivers the code.
+
 ## Member Level
 
 The current tier assigned to a Member according to configurable qualification

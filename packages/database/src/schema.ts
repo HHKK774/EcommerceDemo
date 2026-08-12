@@ -11,6 +11,7 @@ export interface Database {
   member_levels: AuditColumns & { id: string; code: string; name: string; rank: number; discount_bps: number; recharge_threshold_minor: number; spend_threshold_minor: number; point_multiplier_bps: number };
   members: AuditColumns & { id: string; member_number: string; nickname: string; avatar_url: string | null; level_id: string; status: string; cumulative_recharge_minor: number; cumulative_spend_minor: number };
   auth_identities: AuditColumns & { id: string; member_id: string; provider: string; provider_subject: string; verified_at: string | null };
+  phone_verification_challenges: AuditColumns & { id:string;phone:string;purpose:string;code_hash:string;status:string;delivery_id:string|null;failed_attempts:number;expires_at:string;consumed_at:string|null };
   stores: AuditColumns & { id: string; code: string; name: string; status: string };
   categories: AuditColumns & { id: string; parent_id: string | null; slug: string; name: string; sort_order: number; status: string };
   products: AuditColumns & { id: string; category_id: string; slug: string; name: string; description: string; status: string; published_at: string | null };
