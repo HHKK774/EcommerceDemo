@@ -4,7 +4,8 @@ This repo aims to produce a web service with basic e-commerce features. The demo
 # Current Project State
 - Checkpoint 4 (custom work / 代拼服务) is implemented and verified.
 - The agreed stack and persistence design are recorded in `./docs/Architect.md`.
-- Developer setup and workflow guidance are recorded in `./docs/DEVELOPMENT.md`.
+- Developer setup and workflow guidance are recorded in `./docs/DEVELOPMENT.md`
+  (Chinese) and `./docs/DEVELOPMENT.en.md` (English).
 - Domain terminology is recorded in `./CONTEXT.md`.
 - External service simulators are tracked in `./docs/external-services.md`.
 - Checkpoints and exit criteria are tracked in `./docs/implementation-plan.md`.

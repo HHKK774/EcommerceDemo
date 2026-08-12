@@ -1,5 +1,7 @@
 # EcommerceDemo 开发者指南
 
+English version: [DEVELOPMENT.en.md](./DEVELOPMENT.en.md)
+
 > 更新日期：2026-08-11
 > 当前基线：Checkpoint 4（代拼服务）已完成，下一阶段为 Checkpoint 5（寄售、寄存与核销）。
 
@@ -14,8 +16,7 @@ EcommerceDemo 是一个可在本地浏览器运行的移动端优先电商 Demo�
 - SQLite 迁移、幂等种子、审计流水、事务和外部服务模拟器。
 
 需求唯一基线是本地文件 `docs/feature_specs.tsv`。该文件已加入
-`.gitignore`，不会出现在新 clone 或 Git worktree 中，创建新开发环境时需
-单独提供。
+`.gitignore`，不会出现在新 clone 中，创建新开发环境时需单独提供。
 
 ## 2. 技术栈
 
@@ -237,39 +238,12 @@ npm run build
 | Network | 是否访问外部网络或仅访问 localhost |
 | Ports | API/Vite 使用的端口及进程清理方式 |
 | Filesystem | 代码、临时数据库和构建产物的写入位置 |
-| Git | 分支、worktree、提交、历史或 refs 操作 |
+| Git | 分支、提交、历史或 refs 操作 |
 
 已知受限操作应直接进行精确审批，并将同类步骤合并；不要先用注定受限的沙箱命令
 试错。历史重写、删除 refs 和 Git GC 属于一次性精确审批操作。
 
-## 12. Local 与 Worktree
-
-### Local task
-
-- 直接操作 `/Users/cc/workplace/EcommerceDemo`；
-- 可复用 `node_modules`、本地 SQLite 和 ignored 需求文件；
-- 阶段提交直接落在当前分支；
-- 同一时间只运行一个写入型任务。
-
-### Worktree task
-
-- 使用独立目录和独立分支，适合并行开发；
-- ignored 文件、`node_modules` 和本地数据库不会自动复制；
-- 完成后需要把阶段分支集成回主分支；
-- 应从已存在且干净的分支显式启动。
-
-当前仓库采用串行 Local task。原因是 `feature_specs.tsv` 为 ignored 本地文件，且该
-项目曾在首次提交前注册并经历历史重写，Codex worktree 项目元数据需要刷新。
-
-恢复 Worktree 前建议：
-
-1. 保持 `main` 干净并完成提交；
-2. 在 Codex 中刷新或重新添加项目；
-3. 显式使用 `main` 作为起点；
-4. 用 bootstrap 复制 `feature_specs.tsv`、安装依赖并创建独立数据库；
-5. Codex task 存续期间不清理 `refs/codex/*`。
-
-## 13. Git 约定
+## 12. Git 约定
 
 - 阶段分支使用 `codex/` 前缀；
 - 一个 Checkpoint 使用一个主阶段提交，必要修复可追加小提交；
@@ -278,28 +252,7 @@ npm run build
 - 历史重写后必须更新文档中的旧 commit 引用；
 - Local task 并行写入同一目录前必须先协调。
 
-## 14. 常见问题
-
-### Worktree 初始化停留在 client task
-
-检查：
-
-```bash
-git rev-parse HEAD
-git branch --show-current
-git remote -v
-git worktree list --porcelain
-git status --short --branch
-```
-
-常见原因包括：尚无首个提交、默认分支元数据缺失、未提交快照、Git 历史重写后
-Codex 项目元数据陈旧。优先提交当前修改并显式从 `main` 创建；当前阶段可退回串行
-Local task。
-
-### 新 worktree 缺少需求或依赖
-
-这是 ignored 文件不随 Git worktree 复制导致的预期行为。执行 bootstrap，复制本地
-需求 TSV，并运行 `npm install`。
+## 13. 常见问题
 
 ### localhost 冒烟测试连接失败
 
@@ -317,7 +270,7 @@ lsof -nP -iTCP -sTCP:LISTEN | grep node
 先使用全新临时数据库复现，再检查迁移顺序和 migration ledger。不要通过手工修改
 生产式数据库掩盖迁移问题。
 
-## 15. 继续开发前必读
+## 14. 继续开发前必读
 
 1. `AGENTS.md`
 2. `docs/feature_specs.tsv`
