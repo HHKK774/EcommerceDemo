@@ -3,10 +3,13 @@ import type { AddressSnapshot,Id,PaymentGateway } from './persistence.js';
 export type CustomStatus='pending_payment'|'pending_acceptance'|'in_production'|'completed'|'awaiting_delivery'|'delivered'|'cancelled'|'after_sale';
 export type PriceComponent='base_size'|'difficulty'|'rush'|'packaging'|'design'|'shipping';
 export interface CustomServiceType { id:Id;code:string;name:string;description:string;requiresDesignConfirmation:boolean;acceptanceMinutes:number;options:readonly {component:PriceComponent;optionCode:string;label:string;amountMinor:number}[]; }
+export interface CustomQuoteView { serviceType:{id:Id;name:string};deliveryMethod:'pickup'|'shipping';options:readonly {component:PriceComponent;optionCode:string;label:string;amountMinor:number}[];subtotalMinor:number;discountMinor:number;totalMinor:number; }
+export interface QuoteCustomWorkInput { memberId:Id;serviceTypeId:Id;selections:Record<PriceComponent,string>;deliveryMethod:'pickup'|'shipping';now:string; }
 export interface CustomOrderView { id:Id;orderId:Id;orderNumber:string;memberId:Id;serviceType:{id:Id;name:string};status:CustomStatus;requirement:Readonly<Record<string,unknown>>;deliveryMethod:'pickup'|'shipping';subtotalMinor:number;discountMinor:number;totalMinor:number;version:number;maker:{id:Id;name:string}|null;options:readonly {component:string;optionCode:string;label:string;amountMinor:number}[];attachments:readonly {id:Id;purpose:string;url:string}[];progress:readonly {fromStatus:string|null;toStatus:string;note:string;actorType:string;createdAt:string}[];messages:readonly {senderType:string;body:string;createdAt:string}[];changes:readonly {id:Id;status:string;priceDeltaMinor:number;requirement:Readonly<Record<string,unknown>>}[];delivery:{method:string;status:string;carrier:string|null;trackingNumber:string|null;events:readonly unknown[]}|null;afterSales:readonly {type:string;status:string;retainedFeeMinor:number;refundMinor:number;rule:string}[];paymentStatus:string; }
 export interface CreateCustomOrderInput { memberId:Id;storeId:Id;serviceTypeId:Id;requirement:Record<string,unknown>;selections:Record<PriceComponent,string>;deliveryMethod:'pickup'|'shipping';address?:AddressSnapshot;attachmentKeys?:readonly string[];idempotencyKey:string;now:string; }
 export interface CustomWorkRepository {
   listServices(now:string):Promise<readonly CustomServiceType[]>; listByMember(memberId:Id):Promise<readonly CustomOrderView[]>; find(id:Id):Promise<CustomOrderView|undefined>;
+  quote(input:QuoteCustomWorkInput):Promise<CustomQuoteView>;
   create(input:CreateCustomOrderInput):Promise<CustomOrderView>;
   markPaid(input:{id:Id;providerPaymentId:string;businessKey:string;now:string}):Promise<CustomOrderView>;
   accept(input:{id:Id;storeId:Id;makerId:Id;businessKey:string;now:string}):Promise<CustomOrderView>;
@@ -28,6 +31,7 @@ export class CustomWorkService {
   constructor(private readonly deps:{unitOfWork:CustomWorkUnitOfWork;paymentGateway:PaymentGateway;objectStorage:ObjectStorage;logistics:LogisticsGateway;messages:MessageGateway;now?:()=>Date}){}
   private now(){return (this.deps.now?.()??new Date()).toISOString();}
   services(){return this.deps.unitOfWork.withTransaction((r)=>r.listServices(this.now()));}
+  quote(input:Omit<QuoteCustomWorkInput,'now'>){return this.deps.unitOfWork.withTransaction((r)=>r.quote({...input,now:this.now()}));}
   orders(memberId:string){return this.deps.unitOfWork.withTransaction((r)=>r.listByMember(memberId));}
   order(memberId:string,id:string){return this.deps.unitOfWork.withTransaction(async(r)=>{const order=await r.find(id);if(!order||order.memberId!==memberId)throw new CustomWorkError('NOT_FOUND','Custom order not found');return order;});}
   async create(input:Omit<CreateCustomOrderInput,'now'>){for(const key of input.attachmentKeys??[])await this.deps.objectStorage.putFixture({key,mediaType:'image/jpeg'});return this.deps.unitOfWork.withTransaction((r)=>r.create({...input,now:this.now()}));}

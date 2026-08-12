@@ -5,9 +5,10 @@ import * as databaseFoundation from './migrations/001_database_foundation.js';
 import * as membershipBenefits from './migrations/002_membership_benefits.js';
 import * as customWork from './migrations/003_custom_work.js';
 import * as phoneVerificationChallenges from './migrations/004_phone_verification_challenges.js';
+import * as reconcileCustomOrderCancellations from './migrations/005_reconcile_custom_order_cancellations.js';
 
 const provider: MigrationProvider = {
-  async getMigrations() { return { '001_database_foundation': databaseFoundation, '002_membership_benefits': membershipBenefits, '003_custom_work': customWork, '004_phone_verification_challenges':phoneVerificationChallenges }; },
+  async getMigrations() { return { '001_database_foundation': databaseFoundation, '002_membership_benefits': membershipBenefits, '003_custom_work': customWork, '004_phone_verification_challenges':phoneVerificationChallenges, '005_reconcile_custom_order_cancellations':reconcileCustomOrderCancellations }; },
 };
 
 export async function migrateToLatest(db: Kysely<Database>): Promise<void> {

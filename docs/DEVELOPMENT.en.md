@@ -19,9 +19,11 @@ It currently supports:
 - SQLite migrations, idempotent seed data, audit ledgers, transactions, and
   external-service simulators.
 
-The local `docs/feature_specs.tsv` file is the single requirements baseline. It
-is ignored by Git, so it is not included in a fresh clone and must be supplied
-separately when setting up a new development environment.
+The local `docs/feature_specs.tsv` file is the single requirements baseline. By
+project convention it is intentionally ignored by Git and is not included in a
+fresh clone. A clone is sufficient to run and test the current baseline; obtain
+the file through the team's internal process before requirements work and do not
+reconstruct requirements from secondary documentation.
 
 ## 2. Technology Stack
 
@@ -47,25 +49,43 @@ Verified environment:
 - npm 11
 - SQLite 3.51
 
-Check the toolchain and install dependencies:
+Check the toolchain and install the locked dependencies:
 
 ```bash
 node --version
 npm --version
 sqlite3 --version
-npm install
+npm ci
 ```
+
+Use `npm install` only when adding, removing, or upgrading dependencies and
+updating `package-lock.json`.
 
 ## 4. Quick Start
 
 ### Development mode
 
 ```bash
-npm run db:seed -- --database data/ecommerce.sqlite
 npm run dev
 ```
 
-Open <http://127.0.0.1:5173>.
+This starts both the API (`127.0.0.1:3000`) and Vite
+(`127.0.0.1:5173`), then automatically migrates and idempotently seeds the
+default `data/ecommerce.sqlite` database. Open <http://127.0.0.1:5173>. Press
+`Ctrl-C` to stop both processes.
+
+First-start smoke check:
+
+```bash
+curl -fsS http://127.0.0.1:3000/api/health
+curl -fsS http://127.0.0.1:3000/api/products
+curl -fsS -X POST -H 'content-type: application/json' \
+  -d '{"phone":"13800000000","code":"123456"}' \
+  http://127.0.0.1:3000/api/auth/phone
+```
+
+Expect `{"ok":true}`, a non-empty product list, and a member overview from the
+fixture phone sign-in.
 
 ### Production build
 
@@ -74,7 +94,8 @@ npm run build
 npm start
 ```
 
-Open <http://127.0.0.1:3000>.
+Production startup also migrates and idempotently seeds the database. Open
+<http://127.0.0.1:3000>.
 
 Health check:
 
@@ -103,6 +124,25 @@ npm run db:seed -- --database data/ecommerce.sqlite
 
 SQLite database files live under `data/` and are ignored by Git.
 
+### Runtime configuration
+
+| Environment variable | Default | Purpose |
+|---|---|---|
+| `DATABASE_PATH` | `data/ecommerce.sqlite` | SQLite file opened by the API |
+| `HOST` | `127.0.0.1` | API listen address |
+| `PORT` | `3000` | API listen port |
+
+For example, start the production build with an isolated temporary database and
+port:
+
+```bash
+DATABASE_PATH=/tmp/ecommerce-dev.sqlite PORT=3100 npm start
+```
+
+In development, Vite currently listens on `127.0.0.1:5173` and proxies `/api`
+to `http://127.0.0.1:3000`. If the API `PORT` changes, also update the proxy
+target in `apps/web/vite.config.ts`.
+
 ## 6. Repository Layout
 
 ```text
@@ -113,16 +153,17 @@ packages/
   domain/                Money, pricing, and state-transition rules
   application/           Use cases, ports, repositories, and UoW interfaces
   database/              Kysely/SQLite, migrations, seeds, and adapters
-  contracts/             Shared contracts, extended as needed
-  testing/               Test fixtures, extended as needed
 docs/
   Architect.md           Architecture decisions and checkpoint records
   implementation-plan.md Checkpoints and exit criteria
-  external-services.md   External-service ports and simulators
+  external-services.md   External-service ports, behavioral contracts, and simulator status
   feature_specs.tsv      Local requirements baseline, ignored by Git
 CONTEXT.md               Ubiquitous domain language
 AGENTS.md                Current state, commands, and execution rules
 ```
+
+`packages/contracts` and `packages/testing` are possible future extension
+points. They do not currently exist and are not active workspaces.
 
 ## 7. Architecture Boundaries
 
@@ -204,8 +245,11 @@ platforms:
 - logistics: fixed carrier and tracking events;
 - messaging: in-memory delivery records plus a database outbox.
 
-Any real adapter must preserve the application port contract and idempotency
-semantics. Record additions in `docs/external-services.md`.
+`docs/external-services.md` is the behavioral-contract entry point for external
+service adapters; TypeScript ports are authoritative for method signatures.
+Before adding a real adapter, read the behavioral contract, port, calling use
+case, and contract/integration tests, and preserve their idempotency, transaction,
+and failure semantics.
 
 ## 10. Checkpoint Workflow
 
@@ -270,7 +314,9 @@ garbage collection require narrowly scoped approval.
 Confirm that the service is listening:
 
 ```bash
-lsof -nP -iTCP -sTCP:LISTEN | grep node
+lsof -nP -iTCP:3000 -sTCP:LISTEN
+lsof -nP -iTCP:5173 -sTCP:LISTEN
+curl -fsS http://127.0.0.1:3000/api/health
 ```
 
 The sandbox and host process may use different network contexts. Start the

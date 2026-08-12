@@ -15,8 +15,9 @@ EcommerceDemo 是一个可在本地浏览器运行的移动端优先电商 Demo�
 - 代拼报价、下单、接单、制作进度、沟通、交付和售后；
 - SQLite 迁移、幂等种子、审计流水、事务和外部服务模拟器。
 
-需求唯一基线是本地文件 `docs/feature_specs.tsv`。该文件已加入
-`.gitignore`，不会出现在新 clone 中，创建新开发环境时需单独提供。
+需求唯一基线是本地文件 `docs/feature_specs.tsv`。出于项目约定，该文件有意加入
+`.gitignore`，不会出现在新 clone 中。新 clone 足以运行和测试当前基线；开始需求
+开发前，必须通过团队内部流程取得该文件，不得根据其他文档反向补写需求。
 
 ## 2. 技术栈
 
@@ -41,25 +42,40 @@ ports；Kysely 和 SQLite 实现位于数据库适配层，以保留未来更换
 - npm 11
 - SQLite 3.51
 
-检查并安装依赖：
+检查工具链，并按 lockfile 安装依赖：
 
 ```bash
 node --version
 npm --version
 sqlite3 --version
-npm install
+npm ci
 ```
+
+仅在新增、删除或升级依赖并需要更新 `package-lock.json` 时使用 `npm install`。
 
 ## 4. 快速启动
 
 ### 开发模式
 
 ```bash
-npm run db:seed -- --database data/ecommerce.sqlite
 npm run dev
 ```
 
-浏览器打开：<http://127.0.0.1:5173>
+该命令同时启动 API（`127.0.0.1:3000`）和 Vite（`127.0.0.1:5173`），并自动
+迁移和幂等写入默认数据库 `data/ecommerce.sqlite`。浏览器打开：
+<http://127.0.0.1:5173>。使用 `Ctrl-C` 停止两个进程。
+
+首次启动快速验证：
+
+```bash
+curl -fsS http://127.0.0.1:3000/api/health
+curl -fsS http://127.0.0.1:3000/api/products
+curl -fsS -X POST -H 'content-type: application/json' \
+  -d '{"phone":"13800000000","code":"123456"}' \
+  http://127.0.0.1:3000/api/auth/phone
+```
+
+预期健康检查返回 `{"ok":true}`、商品列表非空、模拟手机号登录返回会员概览。
 
 ### 生产构建模式
 
@@ -68,7 +84,8 @@ npm run build
 npm start
 ```
 
-浏览器打开：<http://127.0.0.1:3000>
+生产启动同样会自动迁移并幂等写入种子。浏览器打开：
+<http://127.0.0.1:3000>。
 
 健康检查：
 
@@ -97,6 +114,24 @@ npm run db:seed -- --database data/ecommerce.sqlite
 
 SQLite 数据文件位于 `data/`，已被 Git 忽略。
 
+### 运行配置
+
+| 环境变量 | 默认值 | 说明 |
+|---|---|---|
+| `DATABASE_PATH` | `data/ecommerce.sqlite` | API 启动时使用的 SQLite 文件 |
+| `HOST` | `127.0.0.1` | API 监听地址 |
+| `PORT` | `3000` | API 监听端口 |
+
+例如，使用独立临时数据库和端口启动生产构建：
+
+```bash
+DATABASE_PATH=/tmp/ecommerce-dev.sqlite PORT=3100 npm start
+```
+
+开发模式下 Vite 当前固定监听 `127.0.0.1:5173`，并将 `/api` 代理到
+`http://127.0.0.1:3000`；因此修改 API `PORT` 时也必须同步修改
+`apps/web/vite.config.ts` 的代理目标。
+
 ## 6. 仓库结构
 
 ```text
@@ -107,16 +142,17 @@ packages/
   domain/              金额、定价和状态转换规则
   application/         用例、ports、Repository 和 UoW 接口
   database/            Kysely/SQLite、迁移、种子和适配器
-  contracts/           共享契约（按需扩展）
-  testing/             测试夹具（按需扩展）
 docs/
   Architect.md         架构决策及每阶段完成记录
   implementation-plan.md 阶段计划与退出条件
-  external-services.md 外部服务 ports 和模拟器
+  external-services.md 外部服务 ports、行为契约和模拟器状态
   feature_specs.tsv    本地需求基线，Git ignored
 CONTEXT.md             领域统一术语
 AGENTS.md              当前状态、命令和执行规则
 ```
+
+`packages/contracts` 和 `packages/testing` 是可能的后续扩展点，当前尚未创建，
+也不是现有 workspace。
 
 ## 7. 架构边界
 
@@ -195,8 +231,9 @@ sqlite3 "$DB" 'PRAGMA foreign_key_check; PRAGMA integrity_check;'
 - 物流：固定 carrier/tracking 事件；
 - 消息：内存投递记录加数据库 outbox。
 
-新增真实 adapter 时必须保持应用 port 契约和幂等语义，并更新
-`docs/external-services.md`。
+`docs/external-services.md` 是外部服务 adapter 的行为契约入口；TypeScript port
+是方法签名的权威来源。新增真实 adapter 前必须同时阅读行为契约、port、调用用例和
+契约/集成测试，并保持其中定义的幂等、事务和失败语义。
 
 ## 10. 阶段开发流程
 
@@ -259,7 +296,9 @@ npm run build
 先确认服务确实监听：
 
 ```bash
-lsof -nP -iTCP -sTCP:LISTEN | grep node
+lsof -nP -iTCP:3000 -sTCP:LISTEN
+lsof -nP -iTCP:5173 -sTCP:LISTEN
+curl -fsS http://127.0.0.1:3000/api/health
 ```
 
 沙箱与主机进程可能处于不同网络上下文；此时在同一个主机执行上下文中启动服务并

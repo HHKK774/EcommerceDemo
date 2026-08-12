@@ -363,7 +363,6 @@ ledger persistence. The minimum browser UI adds identity simulation, member
 overview, recharge, points redemption, coupons, and benefit-aware checkout.
 Checkpoint 4 custom-work behavior is outside this phase.
 
-
 ### Durable phone verification correction
 
 Phone verification state is persisted in `phone_verification_challenges` rather
@@ -508,3 +507,27 @@ production /api/health                             {"ok":true}
 production /api/custom-services                    5 seeded services
 production /                                       built React HTML served
 ```
+
+### Checkpoint 4 maintenance — cancellation synchronization
+
+Generic member cancellation and the payment-timeout sweep continue to share
+`CommerceService.releaseAndCancel`. When the target order is custom work, the
+SQLite order transition now atomically cancels the `custom_orders` extension,
+increments its version, appends a sequenced `custom_progress` audit entry, and
+emits a custom cancellation outbox event. Migration
+`005_reconcile_custom_order_cancellations` idempotently repairs older databases
+where a cancelled generic order retained an active custom-work status.
+
+Verified with member-cancellation, timeout-cancellation, and historical repair
+integration cases; the full suite passes 36 tests.
+
+### Checkpoint 4 maintenance — side-effect-free custom quotes
+
+The service-card “starting at” amount is the lowest active `base_size` pricing
+rule and remains a catalog hint rather than an order price. Selecting a service
+now opens a configuration form for requirement, size, difficulty, cycle,
+packaging, design, and delivery. `POST /api/custom-quotes` validates all six
+active rules and applies the member discount without writing an order, payment,
+custom extension, attachment, history, or outbox row. Only explicit confirmation
+calls `POST /api/custom-orders`, recalculates and freezes the selected components,
+and starts the 15-minute payment window.

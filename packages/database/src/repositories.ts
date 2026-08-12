@@ -146,9 +146,11 @@ class SqliteOrderRepository implements OrderRepository {
   async transition(input: Parameters<OrderRepository['transition']>[0]) {
     const duplicate = await this.db.selectFrom('order_status_history').select('id').where('idempotency_key','=',input.idempotencyKey).executeTakeFirst();
     if (duplicate) return (await this.findById(input.orderId))!;
-    const result = await this.db.updateTable('orders').set({ status: input.to, updated_at: new Date().toISOString() }).where('id','=',input.orderId).where('status','=',input.from).executeTakeFirst();
+    const now = new Date().toISOString();
+    const result = await this.db.updateTable('orders').set({ status: input.to, updated_at: now }).where('id','=',input.orderId).where('status','=',input.from).executeTakeFirst();
     if (Number(result.numUpdatedRows) === 0) throw new Error('Concurrent or invalid order transition');
     await this.db.insertInto('order_status_history').values({ id: crypto.randomUUID(), order_id: input.orderId, from_status: input.from, to_status: input.to, reason: input.reason, actor_type: input.actorType, idempotency_key: input.idempotencyKey }).execute();
+    if (input.to === 'cancelled') await this.synchronizeCustomCancellation(input, now);
     await this.writeOutbox(input.orderId, `order.${input.to}`, `outbox:${input.idempotencyKey}`);
     return (await this.findById(input.orderId))!;
   }
@@ -168,6 +170,25 @@ class SqliteOrderRepository implements OrderRepository {
     const items = await this.db.selectFrom('order_items').selectAll().where('order_id','=',row.id).orderBy('created_at').execute();
     const adjustments = await this.db.selectFrom('order_adjustments').select(['type','amount_minor','source_id','label']).where('order_id','=',row.id).orderBy('created_at').execute();
     return { id: row.id, orderNumber: row.order_number, memberId: row.member_id, storeId: row.store_id, status: row.status as OrderStatus, currency: row.currency, subtotalMinor: row.subtotal_minor, discountMinor: row.discount_minor, totalMinor: row.total_minor, shippingAddress: row.shipping_address_json ? JSON.parse(row.shipping_address_json) as AddressSnapshot : null, expiresAt: row.expires_at, createdAt: row.created_at, paymentStatus: row.payment_status as OrderRecord['paymentStatus'], items: items.map((item) => ({ id: item.id, variantId: item.variant_id, skuSnapshot: item.sku_snapshot, nameSnapshot: item.name_snapshot, unitPriceMinor: item.unit_price_minor, quantity: item.quantity, lineTotalMinor: item.line_total_minor, metadata: JSON.parse(item.metadata_json) as Record<string, unknown> })), adjustments: adjustments.map((item) => ({ type: item.type as 'member_discount' | 'coupon', amountMinor: item.amount_minor, sourceId: item.source_id, label: item.label })) };
+  }
+  private async synchronizeCustomCancellation(input: Parameters<OrderRepository['transition']>[0], now: string): Promise<void> {
+    const custom = await this.db.selectFrom('custom_orders').select(['id','status']).where('order_id','=',input.orderId).executeTakeFirst();
+    if (!custom || custom.status === 'cancelled') return;
+    if (custom.status !== 'pending_payment') throw new Error(`Cannot cancel custom order from ${custom.status} through the generic pending-order path`);
+    const lastProgress = await this.db.selectFrom('custom_progress').select('sequence_no').where('custom_order_id','=',custom.id).orderBy('sequence_no','desc').executeTakeFirst();
+    const changed = await this.db.updateTable('custom_orders').set((eb) => ({ status:'cancelled',version:eb('version','+',1),updated_at:now })).where('id','=',custom.id).where('status','=','pending_payment').executeTakeFirst();
+    if (Number(changed.numUpdatedRows) !== 1) throw new Error('Concurrent custom-order cancellation');
+    await this.db.insertInto('custom_progress').values({
+      id:crypto.randomUUID(),custom_order_id:custom.id,sequence_no:(lastProgress?.sequence_no??0)+1,
+      from_status:'pending_payment',to_status:'cancelled',note:input.reason,actor_type:input.actorType,
+      business_key:`custom-cancel:${input.idempotencyKey}`,attachment_ids_json:'[]',created_at:now,
+    }).execute();
+    await this.db.insertInto('outbox_events').values({
+      id:crypto.randomUUID(),aggregate_type:'custom_order',aggregate_id:custom.id,event_type:'custom.cancelled',
+      payload_json:JSON.stringify({customOrderId:custom.id,orderId:input.orderId,reason:input.reason}),
+      occurred_at:now,available_at:now,claimed_at:null,published_at:null,attempts:0,
+      idempotency_key:`custom-outbox:${input.idempotencyKey}`,last_error:null,
+    }).onConflict((oc)=>oc.column('idempotency_key').doNothing()).execute();
   }
   private async writeOutbox(orderId: string, eventType: string, key: string) { await this.db.insertInto('outbox_events').values({ id: crypto.randomUUID(), aggregate_type: 'order', aggregate_id: orderId, event_type: eventType, payload_json: JSON.stringify({ orderId }), claimed_at: null, published_at: null, attempts: 0, idempotency_key: key, last_error: null }).onConflict((oc) => oc.column('idempotency_key').doNothing()).execute(); }
 }

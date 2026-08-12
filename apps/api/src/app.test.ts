@@ -79,6 +79,10 @@ describe('commerce HTTP API', () => {
 
   it('exposes the custom quote through delivery audit path',async()=>{
     expect((await app.inject({method:'GET',url:'/api/custom-services'})).json()).toHaveLength(5);
+    const preview=await app.inject({method:'POST',url:'/api/custom-quotes',payload:{serviceTypeId:'custom-gift',selections:{base_size:'small',difficulty:'standard',rush:'normal',packaging:'gift',design:'none',shipping:'pickup'},deliveryMethod:'pickup'}});
+    expect(preview.json()).toMatchObject({subtotalMinor:7800,discountMinor:0,totalMinor:7800,options:expect.any(Array)});
+    expect(await db.selectFrom('orders').selectAll().execute()).toHaveLength(0);
+    expect(await db.selectFrom('custom_orders').selectAll().execute()).toHaveLength(0);
     const created=await app.inject({method:'POST',url:'/api/custom-orders',payload:{serviceTypeId:'custom-gift',requirement:{subject:'小熊',card:'生日快乐'},selections:{base_size:'small',difficulty:'standard',rush:'normal',packaging:'gift',design:'none',shipping:'pickup'},deliveryMethod:'pickup',attachmentKeys:['api/reference.jpg'],idempotencyKey:'api-custom-create'}});expect(created.statusCode).toBe(201);const id=created.json().id as string;
     expect((await app.inject({method:'POST',url:`/api/custom-orders/${id}/pay`,payload:{idempotencyKey:'api-custom-pay'}})).json().status).toBe('pending_acceptance');
     expect((await app.inject({method:'POST',url:`/api/custom-orders/${id}/accept`,payload:{idempotencyKey:'api-custom-accept'}})).json().maker.name).toBe('拼豆师小林');
