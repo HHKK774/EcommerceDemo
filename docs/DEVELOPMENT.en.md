@@ -2,9 +2,9 @@
 
 中文版：[DEVELOPMENT.md](./DEVELOPMENT.md)
 
-> Updated: August 11, 2026
-> Current baseline: Checkpoint 4 (custom work) is complete. Checkpoint 5
-> (consignment, storage, and verification) is next.
+> Updated: August 12, 2026
+> Current baseline: Checkpoint 5 (consignment, storage, and verification) is
+> complete. Checkpoint 6 (notifications and release quality) is next.
 
 ## 1. Project Overview
 
@@ -16,6 +16,8 @@ It currently supports:
 - simulated phone/WeChat identities, recharge, balances, points, levels, and coupons;
 - custom-work quotes, ordering, acceptance, progress tracking, communication,
   delivery, and after-sales handling;
+- consignment review/listing/settlement/withdrawal, storage credentials/renewal/
+  overdue/pickup, and multi-scenario store verification with CSV audit export;
 - SQLite migrations, idempotent seed data, audit ledgers, transactions, and
   external-service simulators.
 
@@ -244,6 +246,15 @@ platforms:
 - image storage: `local-object://` references;
 - logistics: fixed carrier and tracking events;
 - messaging: in-memory delivery records plus a database outbox.
+- payout/split settlement: deterministic local request IDs and T+1 availability.
+
+The Checkpoint 5 expiry sweep only writes consignment seven-day, storage
+three-day, and overdue intents to `outbox_events`. Dispatch, retries, and the
+member inbox belong to Checkpoint 6.
+
+Verification audit export uses UTF-8 CSV (`GET /api/verification-logs.csv`),
+which Excel can open directly; the flat table does not justify a new XLSX
+dependency.
 
 `docs/external-services.md` is the behavioral-contract entry point for external
 service adapters; TypeScript ports are authoritative for method signatures.

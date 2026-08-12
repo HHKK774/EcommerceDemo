@@ -119,12 +119,34 @@ freezes the applicable rule, retained service fee, refund, and evidence list.
 ## Consignment
 
 A Member's request for a Store to sell a completed item. It tracks review,
-listing, sale, commission, settlement, and return.
+listing, 90-day expiry, renewal, sale, a frozen 5%-20% commission, balance
+settlement, and verified return. It may copy an immutable Completed Custom Order
+snapshot instead of asking the Member to enter the item again.
+
+## Consignment Settlement
+
+The immutable sale calculation containing gross amount, commission policy and
+amount, and net member proceeds. It credits the Balance Account and Balance
+Ledger in the same transaction as the Consignment sale transition.
+
+## Withdrawal Request
+
+An auditable request to move at least 1000 fen from a Member's Balance Account to
+a frozen WeChat or Alipay account snapshot. The local payout result is
+deterministic and reports a T+1 availability time.
 
 ## Storage
 
 A Member's request for a Store to retain a completed item for a defined period.
-It tracks review, credential, expiry, renewal, pickup, and overdue handling.
+It tracks review, credential, frozen fee, expiry, renewal, verified pickup, and
+the seven-day overdue grace period. A completed Custom Order can supply its item
+snapshot.
+
+## Storage Credential
+
+The stable human-readable credential issued when a Storage application is
+approved. The credential identifies the stored item; a separate short-lived
+Verification Token authorizes an actual pickup.
 
 ## Ledger Entry
 
@@ -139,7 +161,15 @@ redemption, or membership discount.
 ## Verification Token
 
 A unique, expiring, single-use credential authorizing pickup, coupon use, custom
-work delivery, or consignment/storage retrieval.
+work delivery, or consignment/storage retrieval. It is store- and type-bound,
+valid for 15 minutes, and consumed atomically with the target transition and
+Verification Log.
+
+## Verification Log
+
+An immutable success or failure audit row containing time, target type and ID,
+store, verifier, member, amount, and failure reason. The query filters and CSV
+export read this same record set.
 
 ## Notification
 

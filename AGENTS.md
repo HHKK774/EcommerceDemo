@@ -2,7 +2,7 @@
 This repo aims to produce a web service with basic e-commerce features. The demo version should be able to start a server locally and access from the browser.
 
 # Current Project State
-- Checkpoint 4 (custom work / 代拼服务) is implemented and verified.
+- Checkpoint 5 (consignment, storage, and verification / 寄售寄存与核销) is implemented and verified.
 - The agreed stack and persistence design are recorded in `./docs/Architect.md`.
 - Developer setup and workflow guidance are recorded in `./docs/DEVELOPMENT.md`
   (Chinese) and `./docs/DEVELOPMENT.en.md` (English).
@@ -20,8 +20,11 @@ This repo aims to produce a web service with basic e-commerce features. The demo
 - Checkpoint 4 adds configurable custom-service pricing, requirement and fee
   snapshots, store/maker workflow, sequenced progress, collaboration, delivery,
   after-sales, deterministic integration simulators, APIs, and a minimum UI.
-- The next phase is Checkpoint 5: consignment, storage, and verification. Start
-  it in a separate task; do not fold it into Checkpoint 4 maintenance.
+- Checkpoint 5 adds consignment/storage policies and lifecycles, custom-work
+  snapshot transfer, financial settlement/withdrawal, expiring one-time
+  verification, audit/CSV, deterministic payout simulation, APIs, and a minimum UI.
+- The next phase is Checkpoint 6: notifications and release quality. Start it in
+  a separate task; do not fold it into Checkpoint 5 maintenance.
 
 # Development Environment and Commands
 - Required: Node.js 24+, npm, and SQLite. Verified with Node 26, npm 11, SQLite 3.51.

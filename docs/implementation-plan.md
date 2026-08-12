@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> The current phase is **Checkpoint 4 complete**. Checkpoint 5 must begin in a
+> The current phase is **Checkpoint 5 complete**. Checkpoint 6 must begin in a
 > separate task and is not part of this phase.
 
 ## Checkpoint 0 — Design baseline (complete)
@@ -125,6 +125,26 @@ Completion record (2026-08-11):
 
 Exit criterion: consignment and storage lifecycle tests cover success, expiry,
 duplicate verification, and rejected transitions.
+
+Completion record (2026-08-12):
+
+- Added migration `005z_checkpoint5_consignment_storage_verification` for
+  configurable consignment/storage policies, immutable histories, settlement,
+  withdrawal, renewal, staff permissions, 15-minute tokens, and audit logs.
+- Added application ports and a transactional SQLite adapter for review,
+  listing, sale/commission/settlement, withdrawal, return/renewal/expiry,
+  storage credential/renewal/overdue/pickup, and completed-custom-order transfer.
+- Added all five verification target types (the four requirement groups split
+  into consignment and storage retrieval), permission/store/type checks,
+  idempotent success/failure logs, filters, and UTF-8 CSV export.
+- Added deterministic payout simulation and durable reminder intents; provider
+  payout, notification dispatch, and XLSX generation remain external concerns.
+- Added a mobile-first API/UI loop where writes return persisted DTOs, lists and
+  logs refresh immediately, and a reload queries the same SQLite-backed state.
+- Verified successful, expired, duplicate, wrong store/type/permission, illegal
+  transition, idempotent retry, finance audit, custom-transfer, and API reload
+  cases. Fresh-database and complete gate results are recorded in the final
+  Checkpoint 5 task report.
 
 ## Checkpoint 6 — Notifications and release quality
 

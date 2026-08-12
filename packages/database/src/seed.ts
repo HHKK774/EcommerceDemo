@@ -40,6 +40,14 @@ export async function seedDatabase(db: Kysely<Database>): Promise<void> {
       {id:'staff-manager-main',store_id:'store-main',code:'MANAGER-01',display_name:'演示店长',role:'manager',status:'active',created_at:now,updated_at:now},
       {id:'staff-maker-lin',store_id:'store-main',code:'MAKER-01',display_name:'拼豆师小林',role:'maker',status:'active',created_at:now,updated_at:now},
     ]).onConflict((oc)=>oc.column('id').doUpdateSet((eb)=>({display_name:eb.ref('excluded.display_name'),status:eb.ref('excluded.status'),updated_at:now}))).execute();
+    await trx.insertInto('consignment_policies').values({store_id:'store-main',commission_bps:1000,duration_days:90,renewal_days:30,renewal_fee_minor:500,overdue_fee_daily_minor:100,updated_at:now}).onConflict((oc)=>oc.column('store_id').doUpdateSet((eb)=>({commission_bps:eb.ref('excluded.commission_bps'),duration_days:eb.ref('excluded.duration_days'),renewal_days:eb.ref('excluded.renewal_days'),renewal_fee_minor:eb.ref('excluded.renewal_fee_minor'),overdue_fee_daily_minor:eb.ref('excluded.overdue_fee_daily_minor'),updated_at:now}))).execute();
+    await trx.insertInto('storage_policies').values({store_id:'store-main',daily_fee_minor:50,renewal_fee_minor:200,overdue_daily_fee_minor:100,overdue_grace_days:7,updated_at:now}).onConflict((oc)=>oc.column('store_id').doUpdateSet((eb)=>({daily_fee_minor:eb.ref('excluded.daily_fee_minor'),renewal_fee_minor:eb.ref('excluded.renewal_fee_minor'),overdue_daily_fee_minor:eb.ref('excluded.overdue_daily_fee_minor'),overdue_grace_days:eb.ref('excluded.overdue_grace_days'),updated_at:now}))).execute();
+    await trx.insertInto('staff_permissions').values([
+      {staff_id:'staff-manager-main',permission:'consignment_review',created_at:now},
+      {staff_id:'staff-manager-main',permission:'storage_review',created_at:now},
+      {staff_id:'staff-manager-main',permission:'verification_execute',created_at:now},
+      {staff_id:'staff-manager-main',permission:'verification_export',created_at:now},
+    ]).onConflict((oc)=>oc.columns(['staff_id','permission']).doNothing()).execute();
     await trx.insertInto('custom_service_types').values([
       {id:'custom-basic',code:'basic',name:'基础代拼',description:'按图制作，适合标准尺寸',requires_design_confirmation:0,acceptance_minutes:120,status:'active',sort_order:10,created_at:now,updated_at:now},
       {id:'custom-materials',code:'materials',name:'材料＋代拼',description:'包含材料选配与制作',requires_design_confirmation:0,acceptance_minutes:120,status:'active',sort_order:20,created_at:now,updated_at:now},

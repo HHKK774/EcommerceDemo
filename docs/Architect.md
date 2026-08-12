@@ -1,7 +1,7 @@
 # EcommerceDemo Architecture
 
-> Status: Checkpoint 4 custom work implemented.
-> Last updated: 2026-08-11.
+> Status: Checkpoint 5 consignment, storage, and verification implemented.
+> Last updated: 2026-08-12.
 
 ## 1. Goal
 
@@ -531,3 +531,89 @@ active rules and applies the member discount without writing an order, payment,
 custom extension, attachment, history, or outbox row. Only explicit confirmation
 calls `POST /api/custom-orders`, recalculates and freezes the selected components,
 and starts the 15-minute payment window.
+
+## 14. Checkpoint 5 design and completion — consignment, storage, verification
+
+> Designed and implemented database-first on 2026-08-12. Migration
+> `005z_checkpoint5_consignment_storage_verification` deliberately sorts after
+> the pre-existing Checkpoint 4 repair migration
+> `005_reconcile_custom_order_cancellations` while retaining the agreed 005
+> phase number.
+
+### Database-first aggregates
+
+`consignments` freezes member, store, optional completed-custom-order source,
+item metadata, asking price, and the store's 5%-20% commission policy. Review,
+listing, 90-day expiry, renewal, return, sale, and settlement changes append
+`consignment_history`. A sale transaction writes one settlement, credits the
+member balance and immutable balance ledger, and advances the cached status.
+`withdrawal_requests` freezes the channel/account and deterministic payout
+result; its minimum is 1000 fen and its balance debit is atomic with its ledger.
+
+`storages` freezes the same transferable item snapshot plus requested term and
+fee policy. Approval generates a stable credential; renewal rows preserve the
+old/new deadline and charge. Expiry enters `overdue`, overdue pickup accrues the
+configured daily fee, and the store may transition an item to `disposed` only
+after the configured seven-day grace period. All transitions append
+`storage_history`.
+
+A completed Custom Order may be the source for one consignment and one storage
+record. Its requirement and attachment references are copied into the new
+aggregate so later custom-work changes cannot rewrite the consignment/storage
+snapshot and the member does not repeat item entry.
+
+### Verification transaction and audit
+
+`verification_tokens` stores a digest, hint, type, target, store, member,
+15-minute deadline, and single-use state. The raw demo token is derived
+deterministically from the idempotency key and is not persisted. Supported
+targets are retail pickup, consignment return, storage pickup, coupon redemption,
+and custom-work pickup. A successful verification checks active staff permission,
+store, target type, token state/deadline, and target state, then consumes the
+token, advances the target, and writes `verification_logs` in one SQLite
+transaction. Failed attempts with valid staff/store identities are also
+durably audited. Request keys make both successful and failed retries converge.
+
+CSV export applies the same store/type/result/time filters as the log query and
+adds a UTF-8 BOM for spreadsheet compatibility. XLSX was intentionally omitted
+to avoid a new archive/spreadsheet dependency for a flat audit table.
+
+### Reminder boundary, ports, API, and UI
+
+The expiry sweep emits idempotent `consignment.expiry_7d`,
+`consignment.expired`, `storage.expiry_3d`, and `storage.overdue` outbox rows.
+Checkpoint 5 owns durable reminder intent only; Checkpoint 6 remains responsible
+for dispatch, retry, inbox, and channel preferences.
+
+`Checkpoint5Service` depends on `Checkpoint5Repository` and `PayoutGateway`.
+`SqliteCheckpoint5Repository` owns transactional persistence; the deterministic
+`DemoPayoutGateway` returns stable request IDs and T+1 availability without
+network access. Fastify routes and the mobile-first “寄售寄存” page return and
+apply persisted DTOs after every write, then reload the same list/log endpoints.
+
+Completion verification is recorded in `implementation-plan.md`. Checkpoint 6
+notification delivery and release-hardening work was not implemented here.
+
+Verified on 2026-08-12 with Node `v26.0.0`, npm `11.12.1`, and SQLite `3.51.0`:
+
+```test
+fresh file migration twice                         passed
+fresh file seed twice                              passed
+migration order                                    005_reconcile -> 005z_checkpoint5
+PRAGMA foreign_key_check                           no violations
+PRAGMA integrity_check                             ok
+checkpoint fixtures                                1 policy each / 2 verifier permissions
+npm run typecheck                                  passed
+npm test                                           43 tests passed
+npm run build                                      passed
+production /api/health                             {"ok":true}
+production storage write/query/verification        picked_up persisted
+production /api/verification-logs.csv              UTF-8 audit row returned
+production /                                       built React HTML served
+```
+
+Known fixture limitations: payout/split settlement never leaves the process;
+review timing is auditable but no 24-hour SLA worker escalates it; storage and
+consignment fees are calculated/recorded but not collected through a separate
+payment flow; reminder outbox rows are not dispatched until Checkpoint 6; and
+CSV, rather than native XLSX, is the supported flat-log export.

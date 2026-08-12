@@ -1,4 +1,4 @@
-import { CommerceError,CustomWorkError, MembershipError, type CommerceService,type CustomWorkService, type MembershipService } from '@ecommerce/application';
+import { Checkpoint5Error, CommerceError,CustomWorkError, MembershipError, type Checkpoint5Service, type CommerceService,type CustomWorkService, type MembershipService } from '@ecommerce/application';
 import Fastify from 'fastify';
 import { z, ZodError } from 'zod';
 
@@ -11,7 +11,7 @@ const checkoutSchema = z.object({
   address: z.object({ recipient: z.string().min(1), phone: z.string().min(5), line1: z.string().min(1), city: z.string().min(1), postalCode: z.string().optional() }),
 });
 
-export function createApp(service: CommerceService, membership: MembershipService,custom:CustomWorkService) {
+export function createApp(service: CommerceService, membership: MembershipService,custom:CustomWorkService,checkpoint5?:Checkpoint5Service) {
   const app = Fastify({ logger: false });
 
   app.get('/api/health', async () => ({ ok: true }));
@@ -66,6 +66,32 @@ export function createApp(service: CommerceService, membership: MembershipServic
   app.post('/api/custom-orders/:id/deliver',async(request)=>{const body=z.object({callbackKey:z.string().min(1)}).parse(request.body);return custom.deliver((request.params as {id:string}).id,body.callbackKey);});
   app.post('/api/custom-orders/:id/after-sales',async(request)=>{const body=z.object({type:z.enum(['cancel','quality_rework','quality_refund']),reason:z.string().min(1),evidenceKeys:z.array(z.string()).default([]),idempotencyKey:z.string().min(1)}).parse(request.body);return custom.afterSale((request.params as {id:string}).id,body.type,body.reason,body.evidenceKeys,body.idempotencyKey);});
 
+  if(checkpoint5){
+    const item=z.object({name:z.string().min(1),size:z.string().min(1),imageUrl:z.string(),note:z.string().default('')});
+    const key=z.string().min(1).max(100);
+    app.get('/api/consignments',async()=>checkpoint5.consignments(memberId));
+    app.get('/api/consignment-listings',async()=>checkpoint5.listings(storeId));
+    app.post('/api/consignments',async(request,reply)=>{const body=z.object({item:item.optional(),sourceCustomOrderId:z.string().optional(),askingPriceMinor:z.number().int().positive(),idempotencyKey:key}).parse(request.body);return reply.code(201).send(await checkpoint5.applyConsignment({memberId,storeId,askingPriceMinor:body.askingPriceMinor,idempotencyKey:body.idempotencyKey,...(body.item?{item:body.item}:{}),...(body.sourceCustomOrderId?{sourceCustomOrderId:body.sourceCustomOrderId}:{})}))});
+    app.post('/api/consignments/:id/review',async request=>{const body=z.object({approved:z.boolean(),note:z.string(),staffId:z.string().default('staff-manager-main'),idempotencyKey:key}).parse(request.body);return checkpoint5.reviewConsignment({id:(request.params as {id:string}).id,approved:body.approved,note:body.note,staffId:body.staffId,businessKey:body.idempotencyKey})});
+    app.post('/api/consignments/:id/sell',async request=>{const body=z.object({saleAmountMinor:z.number().int().positive(),idempotencyKey:key}).parse(request.body);return checkpoint5.sellConsignment({id:(request.params as {id:string}).id,saleAmountMinor:body.saleAmountMinor,businessKey:body.idempotencyKey})});
+    app.post('/api/consignments/:id/renew',async request=>{const body=z.object({idempotencyKey:key}).parse(request.body);return checkpoint5.renewConsignment({id:(request.params as {id:string}).id,businessKey:body.idempotencyKey})});
+    app.post('/api/consignments/:id/return',async request=>{const body=z.object({idempotencyKey:key}).parse(request.body);return checkpoint5.requestConsignmentReturn({id:(request.params as {id:string}).id,businessKey:body.idempotencyKey})});
+    app.get('/api/withdrawals',async()=>checkpoint5.withdrawals(memberId));
+    app.post('/api/withdrawals',async(request,reply)=>{const body=z.object({amountMinor:z.number().int().min(1000),channel:z.enum(['wechat','alipay']),account:z.string().min(1),idempotencyKey:key}).parse(request.body);return reply.code(201).send(await checkpoint5.withdraw({memberId,...body}))});
+    app.get('/api/storages',async()=>checkpoint5.storages(memberId));
+    app.post('/api/storages',async(request,reply)=>{const body=z.object({item:item.optional(),sourceCustomOrderId:z.string().optional(),days:z.number().int().min(1).max(365),idempotencyKey:key}).parse(request.body);return reply.code(201).send(await checkpoint5.applyStorage({memberId,storeId,days:body.days,idempotencyKey:body.idempotencyKey,...(body.item?{item:body.item}:{}),...(body.sourceCustomOrderId?{sourceCustomOrderId:body.sourceCustomOrderId}:{})}))});
+    app.post('/api/storages/:id/review',async request=>{const body=z.object({approved:z.boolean(),note:z.string(),staffId:z.string().default('staff-manager-main'),idempotencyKey:key}).parse(request.body);return checkpoint5.reviewStorage({id:(request.params as {id:string}).id,approved:body.approved,note:body.note,staffId:body.staffId,businessKey:body.idempotencyKey})});
+    app.post('/api/storages/:id/renew',async request=>{const body=z.object({days:z.number().int().min(1).max(365),idempotencyKey:key}).parse(request.body);return checkpoint5.renewStorage({id:(request.params as {id:string}).id,days:body.days,businessKey:body.idempotencyKey})});
+    app.post('/api/storages/:id/pickup',async request=>{const body=z.object({idempotencyKey:key}).parse(request.body);return checkpoint5.requestStoragePickup({id:(request.params as {id:string}).id,businessKey:body.idempotencyKey})});
+    app.post('/api/storages/:id/dispose',async request=>{const body=z.object({staffId:z.string().default('staff-manager-main'),idempotencyKey:key}).parse(request.body);return checkpoint5.disposeOverdueStorage({id:(request.params as {id:string}).id,staffId:body.staffId,businessKey:body.idempotencyKey})});
+    const targetType=z.enum(['order_pickup','consignment_return','storage_pickup','coupon','custom_delivery']);
+    app.post('/api/verification-tokens',async(request,reply)=>{const body=z.object({targetType,targetId:z.string().min(1),idempotencyKey:key}).parse(request.body);return reply.code(201).send(await checkpoint5.issueToken({memberId,storeId,...body}))});
+    app.post('/api/verifications',async request=>{const body=z.object({token:z.string().min(1),expectedType:targetType,storeId:z.string().default(storeId),verifierId:z.string().default('staff-manager-main'),idempotencyKey:key}).parse(request.body);return checkpoint5.verify({token:body.token,expectedType:body.expectedType,storeId:body.storeId,verifierId:body.verifierId,requestKey:body.idempotencyKey})});
+    app.get('/api/verification-logs',async request=>{const q=z.object({storeId:z.string().optional(),targetType:targetType.optional(),result:z.enum(['success','failed']).optional(),from:z.string().optional(),to:z.string().optional()}).parse(request.query);const filter={requesterId:'staff-manager-main',...(q.storeId?{storeId:q.storeId}:{}),...(q.targetType?{targetType:q.targetType}:{}),...(q.result?{result:q.result}:{}),...(q.from?{from:q.from}:{}),...(q.to?{to:q.to}:{})};return checkpoint5.logs(filter)});
+    app.get('/api/verification-logs.csv',async(request,reply)=>{const q=z.object({storeId:z.string().optional(),targetType:targetType.optional(),result:z.enum(['success','failed']).optional(),from:z.string().optional(),to:z.string().optional()}).parse(request.query);const filter={requesterId:'staff-manager-main',...(q.storeId?{storeId:q.storeId}:{}),...(q.targetType?{targetType:q.targetType}:{}),...(q.result?{result:q.result}:{}),...(q.from?{from:q.from}:{}),...(q.to?{to:q.to}:{})};return reply.header('content-type','text/csv; charset=utf-8').header('content-disposition','attachment; filename="verification-logs.csv"').send('\ufeff'+await checkpoint5.exportCsv(filter))});
+    app.post('/api/maintenance/expire-checkpoint5',async()=>checkpoint5.expire());
+  }
+
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof ZodError) return reply.code(400).send({ error: 'INVALID_REQUEST', details: z.treeifyError(error) });
     if (error instanceof CommerceError) {
@@ -74,6 +100,7 @@ export function createApp(service: CommerceService, membership: MembershipServic
     }
     if (error instanceof MembershipError) { const status=error.code==='NOT_FOUND'?404:error.code==='INSUFFICIENT_POINTS'||error.code==='INVALID_COUPON'?409:400; return reply.code(status).send({error:error.code,message:error.message}); }
     if(error instanceof CustomWorkError){const status=error.code==='NOT_FOUND'?404:error.code==='INVALID_STATE'||error.code==='DEADLINE_EXPIRED'?409:400;return reply.code(status).send({error:error.code,message:error.message});}
+    if(error instanceof Checkpoint5Error){const status=error.code==='NOT_FOUND'?404:error.code==='FORBIDDEN'?403:['INVALID_STATE','TOKEN_EXPIRED','TOKEN_CONSUMED','WRONG_STORE','WRONG_TYPE'].includes(error.code)?409:400;return reply.code(status).send({error:error.code,message:error.message});}
     app.log.error(error);
     return reply.code(400).send({ error: 'REQUEST_FAILED', message: error instanceof Error ? error.message : 'Unknown request failure' });
   });

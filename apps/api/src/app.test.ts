@@ -1,5 +1,5 @@
-import { CommerceService,CustomWorkService,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoAuthGateway, DemoPaymentGateway, DemoSmsGateway, MembershipService } from '@ecommerce/application';
-import { migrateToLatest, openDatabase, seedDatabase,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork } from '@ecommerce/database';
+import { Checkpoint5Service, CommerceService,CustomWorkService,DemoPayoutGateway,DemoLogisticsGateway,DemoMessageGateway,DemoObjectStorage, DemoAuthGateway, DemoPaymentGateway, DemoSmsGateway, MembershipService } from '@ecommerce/application';
+import { migrateToLatest, openDatabase, seedDatabase,SqliteCheckpoint5Repository,SqliteCustomWorkUnitOfWork, SqliteUnitOfWork } from '@ecommerce/database';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Kysely } from 'kysely';
 import type { Database } from '@ecommerce/database';
@@ -13,7 +13,7 @@ describe('commerce HTTP API', () => {
     await migrateToLatest(db); await seedDatabase(db);
     const unitOfWork=new SqliteUnitOfWork(db); const paymentGateway=new DemoPaymentGateway(); const now=()=>new Date('2026-08-10T10:00:00.000Z');
     const storage=new DemoObjectStorage();
-    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),smsGateway:new DemoSmsGateway(),now}),new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,storage),paymentGateway,objectStorage:storage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway(),now}));
+    app = createApp(new CommerceService({ unitOfWork, paymentGateway, now }),new MembershipService({unitOfWork,paymentGateway,authGateway:new DemoAuthGateway(),smsGateway:new DemoSmsGateway(),now}),new CustomWorkService({unitOfWork:new SqliteCustomWorkUnitOfWork(db,storage),paymentGateway,objectStorage:storage,logistics:new DemoLogisticsGateway(),messages:new DemoMessageGateway(),now}),new Checkpoint5Service(new SqliteCheckpoint5Repository(db),new DemoPayoutGateway(),()=>now().toISOString()));
   });
   afterEach(async () => { await app.close(); await db.destroy(); });
 
@@ -87,6 +87,18 @@ describe('commerce HTTP API', () => {
     expect((await app.inject({method:'POST',url:`/api/custom-orders/${id}/pay`,payload:{idempotencyKey:'api-custom-pay'}})).json().status).toBe('pending_acceptance');
     expect((await app.inject({method:'POST',url:`/api/custom-orders/${id}/accept`,payload:{idempotencyKey:'api-custom-accept'}})).json().maker.name).toBe('拼豆师小林');
     await app.inject({method:'POST',url:`/api/custom-orders/${id}/progress`,payload:{to:'completed',note:'完成',attachmentKeys:['api/final.jpg'],idempotencyKey:'api-complete'}});await app.inject({method:'POST',url:`/api/custom-orders/${id}/progress`,payload:{to:'awaiting_delivery',note:'待自取',idempotencyKey:'api-awaiting'}});await app.inject({method:'POST',url:`/api/custom-orders/${id}/delivery`,payload:{idempotencyKey:'api-delivery'}});const delivered=await app.inject({method:'POST',url:`/api/custom-orders/${id}/deliver`,payload:{callbackKey:'api-pickup'}});expect(delivered.json()).toMatchObject({status:'delivered',delivery:{method:'pickup',status:'delivered'}});
+  });
+
+  it('returns persisted consignment, storage, verification and CSV state after every write',async()=>{
+    const consignment=await app.inject({method:'POST',url:'/api/consignments',payload:{item:{name:'API 成品',size:'20x20',imageUrl:'local://api.jpg',note:'reload'},askingPriceMinor:5000,idempotencyKey:'api-cs'}});expect(consignment.statusCode,consignment.body).toBe(201);const consignmentId=consignment.json().id as string;
+    const review=await app.inject({method:'POST',url:`/api/consignments/${consignmentId}/review`,payload:{approved:true,note:'上线',idempotencyKey:'api-cs-review'}});expect(review.json()).toMatchObject({status:'listed',history:expect.any(Array)});
+    expect((await app.inject({method:'GET',url:'/api/consignments'})).json()[0]).toMatchObject({id:consignmentId,status:'listed',item:{name:'API 成品'}});expect((await app.inject({method:'GET',url:'/api/consignment-listings'})).json()[0]).toMatchObject({id:consignmentId,status:'listed'});
+    const storage=await app.inject({method:'POST',url:'/api/storages',payload:{item:{name:'API 寄存',size:'10x10',imageUrl:'',note:''},days:30,idempotencyKey:'api-storage'}});const storageId=storage.json().id as string;
+    await app.inject({method:'POST',url:`/api/storages/${storageId}/review`,payload:{approved:true,note:'入柜',idempotencyKey:'api-storage-review'}});await app.inject({method:'POST',url:`/api/storages/${storageId}/pickup`,payload:{idempotencyKey:'api-storage-pickup'}});
+    const token=await app.inject({method:'POST',url:'/api/verification-tokens',payload:{targetType:'storage_pickup',targetId:storageId,idempotencyKey:'api-storage-token'}});expect(token.statusCode).toBe(201);
+    const verified=await app.inject({method:'POST',url:'/api/verifications',payload:{token:token.json().token,expectedType:'storage_pickup',idempotencyKey:'api-storage-verify'}});expect(verified.json()).toMatchObject({log:{result:'success'}});
+    expect((await app.inject({method:'GET',url:'/api/storages'})).json()[0]).toMatchObject({id:storageId,status:'picked_up',credentialNumber:expect.stringMatching(/^CR-/)});
+    const csv=await app.inject({method:'GET',url:'/api/verification-logs.csv?result=success'});expect(csv.headers['content-type']).toContain('text/csv');expect(csv.body).toContain('storage_pickup');
   });
 
 });

@@ -2,8 +2,8 @@
 
 English version: [DEVELOPMENT.en.md](./DEVELOPMENT.en.md)
 
-> 更新日期：2026-08-11
-> 当前基线：Checkpoint 4（代拼服务）已完成，下一阶段为 Checkpoint 5（寄售、寄存与核销）。
+> 更新日期：2026-08-12
+> 当前基线：Checkpoint 5（寄售、寄存与核销）已完成，下一阶段为 Checkpoint 6（通知与发布质量）。
 
 ## 1. 项目概览
 
@@ -13,6 +13,7 @@ EcommerceDemo 是一个可在本地浏览器运行的移动端优先电商 Demo�
 - 模拟支付、取消、超时和库存预占；
 - 模拟手机号/微信身份、充值、余额、积分、等级和优惠券；
 - 代拼报价、下单、接单、制作进度、沟通、交付和售后；
+- 寄售审核/上架/结算/提现、寄存凭证/续期/逾期/取出，以及多场景门店核销和 CSV 审计；
 - SQLite 迁移、幂等种子、审计流水、事务和外部服务模拟器。
 
 需求唯一基线是本地文件 `docs/feature_specs.tsv`。出于项目约定，该文件有意加入
@@ -230,6 +231,13 @@ sqlite3 "$DB" 'PRAGMA foreign_key_check; PRAGMA integrity_check;'
 - 图片存储：`local-object://` 引用；
 - 物流：固定 carrier/tracking 事件；
 - 消息：内存投递记录加数据库 outbox。
+- 提现/分账：稳定请求 ID 与 T+1 时间的确定性本地模拟；
+
+Checkpoint 5 的到期扫描只把寄售 7 天前、寄存 3 天前和逾期事件写入
+`outbox_events`。消息派发、重试和会员收件箱属于 Checkpoint 6。
+
+核销日志导出使用 UTF-8 CSV（`GET /api/verification-logs.csv`），可直接由
+Excel 打开；当前平面表无需新增 XLSX 依赖。
 
 `docs/external-services.md` 是外部服务 adapter 的行为契约入口；TypeScript port
 是方法签名的权威来源。新增真实 adapter 前必须同时阅读行为契约、port、调用用例和

@@ -1,6 +1,6 @@
 # External Service Contracts
 
-> Status: Checkpoint 4 integration contract. This document is the behavioral
+> Status: Checkpoint 5 integration contract. This document is the behavioral
 > contract for adapters that implement application-layer external-service ports.
 > TypeScript port definitions remain the source of truth for method signatures.
 
@@ -30,6 +30,7 @@ into domain and application code.
 | Custom-work image storage | `ObjectStorage` | Implemented | Produces `local-object://` references; stores no binary data |
 | Custom-work logistics | `LogisticsGateway` | Implemented | Produces fixed shipped and delivered fixture events |
 | Custom-work notification | `MessageGateway` | Partial | Records the synchronous `custom.paid` attempt in memory; there is no outbox dispatcher |
+| Consignment settlement withdrawal | `PayoutGateway` | Implemented | Returns a deterministic request ID and T+1 availability; no money or network request leaves the demo |
 | Map navigation | `NavigationGateway` | Planned | No port or simulator exists yet |
 | Offline inventory import | `InventorySyncGateway` | Planned | No port or simulator exists yet |
 
@@ -277,7 +278,37 @@ adapter should be driven by a durable outbox dispatcher rather than added to mor
 business transactions. That dispatcher must claim safely, retry idempotently,
 record attempts and errors, and mark publication only after provider acceptance.
 
-## 9. Adding or replacing an adapter
+## 9. `PayoutGateway`
+
+**Port, caller, and demo adapter:** `packages/application/src/checkpoint5.ts`
+
+**Executable example:** `packages/database/src/checkpoint5.integration.test.ts`
+
+```ts
+request(input: {
+  memberId: string;
+  amountMinor: number;
+  channel: 'wechat' | 'alipay';
+  account: string;
+  idempotencyKey: string;
+  now: string;
+}): Promise<{
+  providerRequestId: string;
+  status: 'succeeded';
+  availableAt: string;
+}>
+```
+
+The application rejects amounts below 1000 fen. The demo gateway derives a
+stable provider ID from the idempotency key and returns `now + 1 day`; it makes
+no provider request. After that result, the SQLite adapter atomically debits the
+balance, appends an immutable ledger row, and writes the withdrawal request. A
+real adapter needs durable provider replay, request fingerprint validation,
+asynchronous result reconciliation, signed callbacks, and redacted account
+logging. Split settlement is represented by the local consignment commission
+calculation; no separate provider split call is made.
+
+## 10. Adding or replacing an adapter
 
 Before wiring a real provider:
 
