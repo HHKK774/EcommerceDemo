@@ -706,3 +706,18 @@ npm run quality:release                             250 requests, 25 max paralle
 npm audit --omit=dev --audit-level=high             0 vulnerabilities
 production localhost smoke                          health/storage/inbox/HTML passed
 ```
+
+### Checkpoint 6 maintenance — message detail navigation
+
+Notification links are parsed by exact route shape rather than substring. An
+order notification loads `/orders/:id`, a custom-work notification loads
+`/custom-orders/:id`, a custody notification opens `/custody`, and a member
+notification opens `/member`. Opening an unread notification first persists
+`read_at` and updates the unread count. Target views retain the message-center
+origin and expose a direct “返回消息” action; normal navigation clears that origin.
+
+The focused navigation regression covers all four targets and avoids re-marking
+an already-read message. After integrating the Checkpoint 5 `/custody`
+dependency, `npm run typecheck`, the 58-test suite, and the production build all
+passed. The release check handled 250 in-process requests with 25 maximum
+parallel requests and an observed p95 of 3.4 ms.
