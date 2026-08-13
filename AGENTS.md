@@ -3,6 +3,8 @@ This repo aims to produce a web service with basic e-commerce features. The demo
 
 # Current Project State
 - Checkpoints 5 and 6 are implemented, integrated, and verified.
+- `./README.md` is the concise project entry point for capabilities, quick start,
+  architecture boundaries, common commands, and links to detailed documentation.
 - The agreed stack and persistence design are recorded in `./docs/Architect.md`.
 - Developer setup and workflow guidance are recorded in `./docs/DEVELOPMENT.md`
   (Chinese) and `./docs/DEVELOPMENT.en.md` (English).

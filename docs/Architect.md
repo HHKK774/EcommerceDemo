@@ -752,3 +752,12 @@ an already-read message. After integrating the Checkpoint 5 `/custody`
 dependency, `npm run typecheck`, the 58-test suite, and the production build all
 passed. The release check handled 250 in-process requests with 25 maximum
 parallel requests and an observed p95 of 3.4 ms.
+
+### Repository entry documentation
+
+The root `README.md` is the concise public entry point for the implemented
+capabilities, prerequisites, quick start, common commands, high-level dependency
+flow, repository layout, and authoritative document index. Detailed setup and
+design guidance remains in the existing development and architecture documents
+to avoid parallel sources of truth. This documentation-only change was checked
+for whitespace errors and valid local links; it does not alter runtime behavior.
