@@ -683,3 +683,26 @@ security response headers                            nosniff/DENY/no-referrer/
 The performance numbers above are one observed in-process run on the local
 development machine. They are retained only as a regression reference and carry
 none of the concurrency or compliance claims excluded above.
+
+### Checkpoint 5/6 integration verification
+
+The parallel phase commits were integrated in dependency order: Checkpoint 5
+first, followed by a semantic merge of Checkpoint 6. Shared API, UI, schema,
+migration registry, documentation, and lifecycle timers retain both feature
+sets. The integration adds explicit member resolution and copy for
+`consignment.*` and `storage.*` outbox events; an API integration test proves a
+Checkpoint 5 storage reminder reaches the Checkpoint 6 member inbox.
+
+```test
+migration / seed repeated on a fresh database       passed
+migration ledger                                    7 entries through 006
+PRAGMA foreign_key_check                            no violations
+PRAGMA integrity_check                              ok
+npm run typecheck                                   passed
+npm test                                            53 tests passed
+npm run build                                       passed (JS 69.04 kB gzip)
+npm run quality:release                             250 requests, 25 max parallel,
+                                                    23.5 ms total, p95 3.1 ms
+npm audit --omit=dev --audit-level=high             0 vulnerabilities
+production localhost smoke                          health/storage/inbox/HTML passed
+```

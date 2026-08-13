@@ -174,6 +174,9 @@ Completion record (2026-08-12):
 - Added an executable release check for the critical API/browser data path,
   security headers, and a bounded local performance diagnostic with explicit
   non-production scope.
+- Integrated after Checkpoint 5, preserving both API/UI surfaces and migration
+  order; added coverage proving storage expiry events resolve the owning member
+  and reach the Checkpoint 6 inbox. The integrated suite passes 53 tests.
 
 ## Idempotence rules
 
