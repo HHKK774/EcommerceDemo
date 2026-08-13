@@ -593,6 +593,16 @@ apply persisted DTOs after every write, then reload the same list/log endpoints.
 
 Completion verification is recorded in `implementation-plan.md`.
 
+### Checkpoint 5 maintenance — member/store UI separation
+
+The consignment/storage screen now has explicit Member and Store views. Member
+actions cover applications, transfer from custom work, renewal, return/pickup
+requests, withdrawal, and token generation. Store actions cover review,
+listing/sale management, overdue handling, manual token verification, and audit
+export. A generated token is rendered inside its target record card rather than
+in a shared page footer; the Store view accepts the token as independently
+presented input, matching the cross-user handoff.
+
 ## 15. Checkpoint 6 — notifications and release quality
 
 Migration `006_notifications_release_quality` follows the Checkpoint 5 migration

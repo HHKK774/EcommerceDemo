@@ -263,6 +263,12 @@ dependency.
 - messaging: durable outbox/inbox/delivery records plus a deterministic WeChat simulator;
   Checkpoint 5 expiry events are dispatched through the same worker.
 
+The Consignment and Storage page has Member and Store demo-role views. A Member
+sees the generated return/pickup token inside the matching record card, while a
+Store verifier manually enters the token they were shown. This switch
+demonstrates role boundaries locally; a deployed system still needs session-
+based identity and permission enforcement.
+
 `docs/external-services.md` is the behavioral-contract entry point for external
 service adapters; TypeScript ports are authoritative for method signatures.
 Before adding a real adapter, read the behavioral contract, port, calling use
