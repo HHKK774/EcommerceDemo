@@ -603,20 +603,25 @@ export. A generated token is rendered inside its target record card rather than
 in a shared page footer; the Store view accepts the token as independently
 presented input, matching the cross-user handoff.
 
-### Checkpoint 5 maintenance — pickup request is not custody state
+### Checkpoint 5 maintenance — token generation is the single pickup action
 
-A Storage pickup request is an immutable `storage_history` action rather than a
-cached aggregate state. Requesting pickup keeps the Storage in `stored` or
-`overdue`, so renewal, expiry, overdue handling, and the ordinary member card
-remain available until a verifier actually consumes the token. Token issuance
-requires a recorded pickup request; successful verification is the single
-transaction that advances the aggregate directly to `picked_up`. Migration
-`007_reconcile_storage_pickup_requests` idempotently restores legacy
+Generating a 15-minute Storage pickup token is the Member's only pickup action.
+It writes only the expiring `verification_tokens` credential and leaves the
+Storage aggregate in `stored` or `overdue`, so renewal, expiry, overdue handling,
+and the ordinary member card remain available. Successful verification is the
+single transaction that charges any accrued overdue fee, appends
+`storage_history(action=verify_pickup)`, and advances the aggregate directly to
+`picked_up`. The Store UI binds an independent token input to every active
+Storage card; the verification transaction also requires that card's target ID,
+preventing a valid token for one item from being entered against another. Active
+and picked-up records are rendered in separate sections on both role views.
+Migration `007_reconcile_storage_pickup_requests` idempotently restores legacy
 `pickup_pending` rows to `stored` or `overdue` while retaining their histories.
 Verification used a fresh SQLite database with migrate and seed each run twice;
 the ledger contained all eight migrations through `007`, `foreign_key_check`
-returned no violations, and `integrity_check` returned `ok`. Typecheck, all 62
-tests, production build, and the focused 16-test API/database regression passed.
+returned no violations, and `integrity_check` returned `ok`. The single-action
+pickup maintenance passed typecheck, all 64 tests, production build, the focused
+21-test UI/API/database regression, and localhost production smoke.
 
 ## 15. Checkpoint 6 — notifications and release quality
 

@@ -44,30 +44,30 @@ describe('checkpoint 5 consignment, storage, and verification',()=>{
   it('creates a credential, renews storage, marks overdue, and verifies pickup once',async()=>{
     const storage=await service.applyStorage({memberId:'member-demo',storeId:'store-main',item:{name:'寄存成品',size:'30x30',imageUrl:'local://stored.jpg',note:''},days:30,idempotencyKey:'st-apply'});expect(storage.feeMinor).toBe(1500);
     const stored=await service.reviewStorage({id:storage.id,approved:true,note:'已入柜',staffId:'staff-manager-main',businessKey:'st-review'});expect(stored).toMatchObject({status:'stored',credentialNumber:`CR-${storage.number}`});
-    await expect(service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'token-before-request'})).rejects.toMatchObject({code:'INVALID_STATE'});
     const renewed=await service.renewStorage({id:storage.id,days:10,businessKey:'st-renew'});expect(renewed).toMatchObject({feeMinor:2200,renewals:[{days:10,feeMinor:700,newExpiresAt:'2026-09-21T10:00:00.000Z'}]});
     await db.updateTable('storages').set({expires_at:'2026-08-14T10:00:00.000Z'}).where('id','=',storage.id).execute();expect((await service.expire()).storages).toBe(0);expect(await db.selectFrom('outbox_events').selectAll().where('event_type','=','storage.expiry_3d').execute()).toHaveLength(1);
     await db.updateTable('storages').set({expires_at:'2026-08-12T09:00:00.000Z'}).where('id','=',storage.id).execute();expect((await service.expire()).storages).toBe(1);expect((await service.storages('member-demo'))[0]?.status).toBe('overdue');
-    const requested=await service.requestStoragePickup({id:storage.id,businessKey:'st-pickup'});
-    expect(requested).toMatchObject({status:'overdue',feeMinor:2300,history:expect.arrayContaining([expect.objectContaining({fromStatus:'overdue',toStatus:'overdue',action:'request_pickup'})])});
     const token=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'token-storage'});expect(Date.parse(token.expiresAt)-Date.parse(now)).toBe(900000);
-    const verified=await service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage'});expect(verified.log).toMatchObject({result:'success',amountMinor:2300});expect((await service.storages('member-demo'))[0]?.status).toBe('picked_up');
+    expect((await service.storages('member-demo'))[0]).toMatchObject({status:'overdue',feeMinor:2200,history:expect.not.arrayContaining([expect.objectContaining({action:'request_pickup'})])});
+    const verified=await service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage'});expect(verified.log).toMatchObject({result:'success',amountMinor:2300});expect((await service.storages('member-demo'))[0]).toMatchObject({status:'picked_up',feeMinor:2300,history:expect.arrayContaining([expect.objectContaining({action:'verify_pickup',feeMinor:100})])});
     expect((await service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage'})).log.result).toBe('success');
     await expect(service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage-again'})).rejects.toMatchObject({code:'TOKEN_CONSUMED'});
   });
 
   it('audits expired token, wrong store, wrong type, and missing permission failures',async()=>{
     await db.insertInto('stores').values({id:'store-alt',code:'ALT',name:'另一门店',status:'active',created_at:now,updated_at:now}).execute();
-    const storage=await service.applyStorage({memberId:'member-demo',storeId:'store-main',item:{name:'核销错误矩阵',size:'10x10',imageUrl:'',note:''},days:10,idempotencyKey:'matrix-apply'});await service.reviewStorage({id:storage.id,approved:true,note:'ok',staffId:'staff-manager-main',businessKey:'matrix-review'});await service.requestStoragePickup({id:storage.id,businessKey:'matrix-pickup'});
+    const storage=await service.applyStorage({memberId:'member-demo',storeId:'store-main',item:{name:'核销错误矩阵',size:'10x10',imageUrl:'',note:''},days:10,idempotencyKey:'matrix-apply'});await service.reviewStorage({id:storage.id,approved:true,note:'ok',staffId:'staff-manager-main',businessKey:'matrix-review'});
     const wrongType=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'matrix-type'});
     await expect(service.verify({token:wrongType.token,expectedType:'coupon',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'matrix-type-verify'})).rejects.toMatchObject({code:'WRONG_TYPE'});
+    const wrongTarget=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'matrix-target'});
+    await expect(service.verify({token:wrongTarget.token,expectedType:'storage_pickup',expectedTargetId:'another-storage',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'matrix-target-verify'})).rejects.toMatchObject({code:'WRONG_TARGET'});
     const wrongStore=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'matrix-store'});
     await expect(service.verify({token:wrongStore.token,expectedType:'storage_pickup',storeId:'store-alt',verifierId:'staff-manager-main',requestKey:'matrix-store-verify'})).rejects.toMatchObject({code:'WRONG_STORE'});
     const forbidden=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'matrix-permission'});
     await expect(service.verify({token:forbidden.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-maker-lin',requestKey:'matrix-permission-verify'})).rejects.toMatchObject({code:'FORBIDDEN'});
     const expired=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'matrix-expired'});now='2026-08-12T10:16:00.000Z';
     await expect(service.verify({token:expired.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'matrix-expired-verify'})).rejects.toMatchObject({code:'TOKEN_EXPIRED'});
-    expect(await service.logs({result:'failed'})).toHaveLength(4);
+    expect(await service.logs({result:'failed'})).toHaveLength(5);
     expect(await service.exportCsv({requesterId:'staff-manager-main',result:'failed'})).toContain('Token has expired');await expect(service.exportCsv({requesterId:'staff-maker-lin'})).rejects.toMatchObject({code:'FORBIDDEN'});
   });
 
@@ -90,7 +90,6 @@ describe('checkpoint 5 consignment, storage, and verification',()=>{
   it('reconciles legacy pickup-pending rows back to an ordinary storage state idempotently',async()=>{
     const storage=await service.applyStorage({memberId:'member-demo',storeId:'store-main',item:{name:'旧取出申请',size:'10x10',imageUrl:'',note:''},days:30,idempotencyKey:'legacy-pickup'});
     await service.reviewStorage({id:storage.id,approved:true,note:'ok',staffId:'staff-manager-main',businessKey:'legacy-pickup-review'});
-    await service.requestStoragePickup({id:storage.id,businessKey:'legacy-pickup-request'});
     await db.updateTable('storages').set({status:'pickup_pending',expires_at:'2099-01-01T00:00:00.000Z'}).where('id','=',storage.id).execute();
     await reconcileStoragePickupRequests.up(db);const once=await db.selectFrom('storages').select(['status','version']).where('id','=',storage.id).executeTakeFirstOrThrow();await reconcileStoragePickupRequests.up(db);
     expect(once).toMatchObject({status:'stored'});expect(await db.selectFrom('storages').select(['status','version']).where('id','=',storage.id).executeTakeFirstOrThrow()).toEqual(once);

@@ -33,15 +33,14 @@ export interface Checkpoint5Repository {
   applyStorage(input:{memberId:Id;storeId:Id;item?:ItemSnapshot;sourceCustomOrderId?:Id;days:number;idempotencyKey:string;now:string}):Promise<StorageView>;
   reviewStorage(input:{id:Id;approved:boolean;note:string;staffId:Id;businessKey:string;now:string}):Promise<StorageView>;
   renewStorage(input:{id:Id;days:number;businessKey:string;now:string}):Promise<StorageView>;
-  requestStoragePickup(input:{id:Id;businessKey:string;now:string}):Promise<StorageView>;
   disposeOverdueStorage(input:{id:Id;staffId:Id;businessKey:string;now:string}):Promise<StorageView>;
   expireStorages(now:string):Promise<number>;
   issueToken(input:{memberId:Id;storeId:Id;targetType:VerificationTargetType;targetId:Id;idempotencyKey:string;now:string}):Promise<VerificationTokenView>;
-  verify(input:{token:string;expectedType:VerificationTargetType;storeId:Id;verifierId:Id;requestKey:string;now:string}):Promise<{log:VerificationLogView;target:unknown}>;
+  verify(input:{token:string;expectedType:VerificationTargetType;expectedTargetId?:Id;storeId:Id;verifierId:Id;requestKey:string;now:string}):Promise<{log:VerificationLogView;target:unknown}>;
   logs(input:{requesterId?:Id;storeId?:Id;targetType?:VerificationTargetType;result?:'success'|'failed';from?:string;to?:string}):Promise<readonly VerificationLogView[]>;
 }
 
-export class Checkpoint5Error extends Error { constructor(public readonly code:'NOT_FOUND'|'INVALID_STATE'|'FORBIDDEN'|'TOKEN_EXPIRED'|'TOKEN_CONSUMED'|'WRONG_STORE'|'WRONG_TYPE'|'INVALID_AMOUNT',message:string){super(message)} }
+export class Checkpoint5Error extends Error { constructor(public readonly code:'NOT_FOUND'|'INVALID_STATE'|'FORBIDDEN'|'TOKEN_EXPIRED'|'TOKEN_CONSUMED'|'WRONG_STORE'|'WRONG_TYPE'|'WRONG_TARGET'|'INVALID_AMOUNT',message:string){super(message)} }
 const nowIso=()=>new Date().toISOString();
 export class Checkpoint5Service {
   constructor(private readonly repository:Checkpoint5Repository,private readonly payout:PayoutGateway,private readonly clock:()=>string=nowIso){}
@@ -58,10 +57,9 @@ export class Checkpoint5Service {
   applyStorage(input:{memberId:Id;storeId:Id;item?:ItemSnapshot;sourceCustomOrderId?:Id;days:number;idempotencyKey:string}){if(!input.item&&!input.sourceCustomOrderId)throw new Checkpoint5Error('INVALID_STATE','Item details or a completed custom order is required');return this.repository.applyStorage({...input,now:this.clock()})}
   reviewStorage(input:{id:Id;approved:boolean;note:string;staffId:Id;businessKey:string}){return this.repository.reviewStorage({...input,now:this.clock()})}
   renewStorage(input:{id:Id;days:number;businessKey:string}){return this.repository.renewStorage({...input,now:this.clock()})}
-  requestStoragePickup(input:{id:Id;businessKey:string}){return this.repository.requestStoragePickup({...input,now:this.clock()})}
   disposeOverdueStorage(input:{id:Id;staffId:Id;businessKey:string}){return this.repository.disposeOverdueStorage({...input,now:this.clock()})}
   issueToken(input:{memberId:Id;storeId:Id;targetType:VerificationTargetType;targetId:Id;idempotencyKey:string}){return this.repository.issueToken({...input,now:this.clock()})}
-  verify(input:{token:string;expectedType:VerificationTargetType;storeId:Id;verifierId:Id;requestKey:string}){return this.repository.verify({...input,now:this.clock()})}
+  verify(input:{token:string;expectedType:VerificationTargetType;expectedTargetId?:Id;storeId:Id;verifierId:Id;requestKey:string}){return this.repository.verify({...input,now:this.clock()})}
   logs(input:{requesterId?:Id;storeId?:Id;targetType?:VerificationTargetType;result?:'success'|'failed';from?:string;to?:string}){return this.repository.logs(input)}
   async exportCsv(input:{requesterId?:Id;storeId?:Id;targetType?:VerificationTargetType;result?:'success'|'failed';from?:string;to?:string}){const rows=await this.logs(input);const esc=(v:unknown)=>`"${String(v??'').replaceAll('"','""')}"`;return ['id,time,type,target,store,verifier,result,failure,amount_minor,member',...rows.map(r=>[r.id,r.createdAt,r.targetType,r.targetId,r.storeId,r.verifierId,r.result,r.failureReason,r.amountMinor,r.memberId].map(esc).join(','))].join('\r\n')+'\r\n'}
   async expire(){const now=this.clock();return {consignments:await this.repository.expireConsignments(now),storages:await this.repository.expireStorages(now)}}

@@ -27,8 +27,25 @@ describe('consignment and storage role UI',()=>{
     expect(source).not.toContain('{activeToken&&<aside className="verify-panel"');
   });
 
-  it('keeps a requested pickup in the ordinary stored or overdue card state',()=>{
-    expect(source).toContain("item.history.some(entry=>entry.action==='request_pickup')");
-    expect(source).not.toContain("item.status==='pickup_pending'");
+  it('uses token generation as the only member pickup action',()=>{
+    expect(memberView).toContain("createToken('storage_pickup',item.id)");
+    expect(memberView).not.toContain('申请取出');
+    expect(memberView).not.toContain('/pickup');
+  });
+
+  it('gives every active storage its own store verification input',()=>{
+    expect(storeView).toContain('storageVerifierTokens[item.id]');
+    expect(storeView).toContain('verifyStorageToken(item.id)');
+    expect(source).toContain('expectedTargetId:storageId');
+    expect(storeView).not.toContain('核销类型');
+  });
+
+  it('renders active and picked-up storage records in separate sections',()=>{
+    expect(source).toContain("const activeStorages=storages.filter(item=>item.status!=='picked_up')");
+    expect(source).toContain("const pickedUpStorages=storages.filter(item=>item.status==='picked_up')");
+    expect(memberView).toContain('未取出寄存');
+    expect(memberView).toContain('已取出寄存');
+    expect(storeView).toContain('待取出记录');
+    expect(storeView).toContain('已取出记录');
   });
 });

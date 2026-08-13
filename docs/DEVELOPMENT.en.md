@@ -269,11 +269,12 @@ Store verifier manually enters the token they were shown. This switch
 demonstrates role boundaries locally; a deployed system still needs session-
 based identity and permission enforcement.
 
-Requesting pickup appends an audit action without changing the Storage to an
-intermediate state. It remains ordinary `stored` or `overdue` custody until the
-Store successfully verifies the token; only then does it become `picked_up`.
-Migration `007_reconcile_storage_pickup_requests` repairs legacy
-`pickup_pending` rows.
+Generating the 15-minute pickup token is the Member's only pickup action and
+does not mutate the Storage aggregate. It remains ordinary `stored` or
+`overdue` custody, and each active Store record has its own token input. A
+successful verification charges accrued overdue fees and changes the record to
+`picked_up`; active and picked-up records are shown separately. Migration
+`007_reconcile_storage_pickup_requests` repairs legacy `pickup_pending` rows.
 
 `docs/external-services.md` is the behavioral-contract entry point for external
 service adapters; TypeScript ports are authoritative for method signatures.
