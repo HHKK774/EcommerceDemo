@@ -26,4 +26,9 @@ describe('consignment and storage role UI',()=>{
     expect(source).toContain('activeToken?.targetId===item.id');
     expect(source).not.toContain('{activeToken&&<aside className="verify-panel"');
   });
+
+  it('keeps a requested pickup in the ordinary stored or overdue card state',()=>{
+    expect(source).toContain("item.history.some(entry=>entry.action==='request_pickup')");
+    expect(source).not.toContain("item.status==='pickup_pending'");
+  });
 });

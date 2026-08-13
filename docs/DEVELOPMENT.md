@@ -247,6 +247,11 @@ Excel 打开；当前平面表无需新增 XLSX 依赖。
 显示在对应记录卡内；门店端通过手工输入收到的码完成核销。该切换用于本地演示角色
 边界，真实身份认证仍应由部署环境的会话与权限系统提供。
 
+“申请取出”只追加审计记录，不把寄存状态改成中间状态；核销前记录仍显示为正常
+`stored` 或 `overdue` 寄存。只有门店成功核销取出码后才持久化为 `picked_up`。
+迁移 `007_reconcile_storage_pickup_requests` 会修复旧数据库中的
+`pickup_pending` 记录。
+
 `docs/external-services.md` 是外部服务 adapter 的行为契约入口；TypeScript port
 是方法签名的权威来源。新增真实 adapter 前必须同时阅读行为契约、port、调用用例和
 契约/集成测试，并保持其中定义的幂等、事务和失败语义。

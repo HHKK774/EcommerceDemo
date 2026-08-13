@@ -1,7 +1,7 @@
 import type { Id } from './persistence.js';
 
 export type ConsignmentStatus='pending_review'|'listed'|'sold'|'return_requested'|'returned'|'expired'|'rejected';
-export type StorageStatus='pending_review'|'stored'|'overdue'|'pickup_pending'|'picked_up'|'rejected'|'disposed';
+export type StorageStatus='pending_review'|'stored'|'overdue'|'picked_up'|'rejected'|'disposed';
 export type VerificationTargetType='order_pickup'|'consignment_return'|'storage_pickup'|'coupon'|'custom_delivery';
 export interface ItemSnapshot { name:string;size:string;imageUrl:string;note:string;requirement?:Readonly<Record<string,unknown>>;attachments?:readonly string[] }
 export interface ConsignmentView { id:Id;number:string;memberId:Id;storeId:Id;sourceCustomOrderId:Id|null;item:ItemSnapshot;askingPriceMinor:number;commissionBps:number;status:ConsignmentStatus;reviewNote:string|null;expiresAt:string|null;settlement:{saleAmountMinor:number;commissionMinor:number;netMinor:number}|null;history:readonly HistoryView[];createdAt:string }

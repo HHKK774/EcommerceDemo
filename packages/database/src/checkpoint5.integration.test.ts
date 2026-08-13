@@ -6,6 +6,7 @@ import { migrateToLatest } from './migrate.js';
 import { seedDatabase } from './seed.js';
 import type { Database } from './schema.js';
 import { SqliteCheckpoint5Repository } from './checkpoint5-repository.js';
+import * as reconcileStoragePickupRequests from './migrations/007_reconcile_storage_pickup_requests.js';
 
 describe('checkpoint 5 consignment, storage, and verification',()=>{
   let db:Kysely<Database>;let service:Checkpoint5Service;let now:string;
@@ -43,10 +44,12 @@ describe('checkpoint 5 consignment, storage, and verification',()=>{
   it('creates a credential, renews storage, marks overdue, and verifies pickup once',async()=>{
     const storage=await service.applyStorage({memberId:'member-demo',storeId:'store-main',item:{name:'寄存成品',size:'30x30',imageUrl:'local://stored.jpg',note:''},days:30,idempotencyKey:'st-apply'});expect(storage.feeMinor).toBe(1500);
     const stored=await service.reviewStorage({id:storage.id,approved:true,note:'已入柜',staffId:'staff-manager-main',businessKey:'st-review'});expect(stored).toMatchObject({status:'stored',credentialNumber:`CR-${storage.number}`});
+    await expect(service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'token-before-request'})).rejects.toMatchObject({code:'INVALID_STATE'});
     const renewed=await service.renewStorage({id:storage.id,days:10,businessKey:'st-renew'});expect(renewed).toMatchObject({feeMinor:2200,renewals:[{days:10,feeMinor:700,newExpiresAt:'2026-09-21T10:00:00.000Z'}]});
     await db.updateTable('storages').set({expires_at:'2026-08-14T10:00:00.000Z'}).where('id','=',storage.id).execute();expect((await service.expire()).storages).toBe(0);expect(await db.selectFrom('outbox_events').selectAll().where('event_type','=','storage.expiry_3d').execute()).toHaveLength(1);
     await db.updateTable('storages').set({expires_at:'2026-08-12T09:00:00.000Z'}).where('id','=',storage.id).execute();expect((await service.expire()).storages).toBe(1);expect((await service.storages('member-demo'))[0]?.status).toBe('overdue');
-    expect(await service.requestStoragePickup({id:storage.id,businessKey:'st-pickup'})).toMatchObject({status:'pickup_pending',feeMinor:2300});
+    const requested=await service.requestStoragePickup({id:storage.id,businessKey:'st-pickup'});
+    expect(requested).toMatchObject({status:'overdue',feeMinor:2300,history:expect.arrayContaining([expect.objectContaining({fromStatus:'overdue',toStatus:'overdue',action:'request_pickup'})])});
     const token=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'token-storage'});expect(Date.parse(token.expiresAt)-Date.parse(now)).toBe(900000);
     const verified=await service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage'});expect(verified.log).toMatchObject({result:'success',amountMinor:2300});expect((await service.storages('member-demo'))[0]?.status).toBe('picked_up');
     expect((await service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage'})).log.result).toBe('success');
@@ -82,5 +85,14 @@ describe('checkpoint 5 consignment, storage, and verification',()=>{
     await db.insertInto('orders').values({id:'order-pickup',order_number:'O-PICKUP',member_id:'member-demo',store_id:'store-main',cart_id:null,type:'retail',status:'ready',currency:'CNY',subtotal_minor:1000,discount_minor:0,total_minor:1000,shipping_address_json:null,idempotency_key:'order-pickup',expires_at:null,created_at:now,updated_at:now}).execute();const orderToken=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'order_pickup',targetId:'order-pickup',idempotencyKey:'all-order-token'});await service.verify({token:orderToken.token,expectedType:'order_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'all-order-verify'});expect((await db.selectFrom('orders').select('status').where('id','=','order-pickup').executeTakeFirstOrThrow()).status).toBe('completed');
     await db.insertInto('orders').values({id:'order-custom-verify',order_number:'O-CUSTOM-VERIFY',member_id:'member-demo',store_id:'store-main',cart_id:null,type:'custom',status:'paid',currency:'CNY',subtotal_minor:1000,discount_minor:0,total_minor:1000,shipping_address_json:null,idempotency_key:'order-custom-verify',expires_at:null,created_at:now,updated_at:now}).execute();await db.insertInto('custom_orders').values({id:'custom-verify',order_id:'order-custom-verify',service_type_id:'custom-basic',requirement_json:'{}',delivery_method:'pickup',delivery_address_json:null,status:'awaiting_delivery',acceptance_deadline:null,accepted_at:now,completed_at:now,delivered_at:null,accepted_store_id:'store-main',maker_id:'staff-maker-lin',member_discount_minor:0,version:1,created_at:now,updated_at:now}).execute();const customToken=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'custom_delivery',targetId:'custom-verify',idempotencyKey:'all-custom-token'});await service.verify({token:customToken.token,expectedType:'custom_delivery',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'all-custom-verify'});expect((await db.selectFrom('custom_orders').select('status').where('id','=','custom-verify').executeTakeFirstOrThrow()).status).toBe('delivered');
     const storage=await service.applyStorage({memberId:'member-demo',storeId:'store-main',item:{name:'超期处理',size:'10x10',imageUrl:'',note:''},days:1,idempotencyKey:'dispose-st'});await service.reviewStorage({id:storage.id,approved:true,note:'ok',staffId:'staff-manager-main',businessKey:'dispose-review'});await db.updateTable('storages').set({status:'overdue',expires_at:'2026-08-01T10:00:00.000Z'}).where('id','=',storage.id).execute();expect((await service.disposeOverdueStorage({id:storage.id,staffId:'staff-manager-main',businessKey:'dispose-action'})).status).toBe('disposed');
+  });
+
+  it('reconciles legacy pickup-pending rows back to an ordinary storage state idempotently',async()=>{
+    const storage=await service.applyStorage({memberId:'member-demo',storeId:'store-main',item:{name:'旧取出申请',size:'10x10',imageUrl:'',note:''},days:30,idempotencyKey:'legacy-pickup'});
+    await service.reviewStorage({id:storage.id,approved:true,note:'ok',staffId:'staff-manager-main',businessKey:'legacy-pickup-review'});
+    await service.requestStoragePickup({id:storage.id,businessKey:'legacy-pickup-request'});
+    await db.updateTable('storages').set({status:'pickup_pending',expires_at:'2099-01-01T00:00:00.000Z'}).where('id','=',storage.id).execute();
+    await reconcileStoragePickupRequests.up(db);const once=await db.selectFrom('storages').select(['status','version']).where('id','=',storage.id).executeTakeFirstOrThrow();await reconcileStoragePickupRequests.up(db);
+    expect(once).toMatchObject({status:'stored'});expect(await db.selectFrom('storages').select(['status','version']).where('id','=',storage.id).executeTakeFirstOrThrow()).toEqual(once);
   });
 });

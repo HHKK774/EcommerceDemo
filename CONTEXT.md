@@ -140,7 +140,9 @@ deterministic and reports a T+1 availability time.
 A Member's request for a Store to retain a completed item for a defined period.
 It tracks review, credential, frozen fee, expiry, renewal, verified pickup, and
 the seven-day overdue grace period. A completed Custom Order can supply its item
-snapshot.
+snapshot. A pickup request is an audit action, not a Storage status: the item
+remains Stored or Overdue until a verifier consumes its pickup token, at which
+point it becomes Picked Up.
 
 ## Storage Credential
 

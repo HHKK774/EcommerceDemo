@@ -603,6 +603,21 @@ export. A generated token is rendered inside its target record card rather than
 in a shared page footer; the Store view accepts the token as independently
 presented input, matching the cross-user handoff.
 
+### Checkpoint 5 maintenance — pickup request is not custody state
+
+A Storage pickup request is an immutable `storage_history` action rather than a
+cached aggregate state. Requesting pickup keeps the Storage in `stored` or
+`overdue`, so renewal, expiry, overdue handling, and the ordinary member card
+remain available until a verifier actually consumes the token. Token issuance
+requires a recorded pickup request; successful verification is the single
+transaction that advances the aggregate directly to `picked_up`. Migration
+`007_reconcile_storage_pickup_requests` idempotently restores legacy
+`pickup_pending` rows to `stored` or `overdue` while retaining their histories.
+Verification used a fresh SQLite database with migrate and seed each run twice;
+the ledger contained all eight migrations through `007`, `foreign_key_check`
+returned no violations, and `integrity_check` returned `ok`. Typecheck, all 62
+tests, production build, and the focused 16-test API/database regression passed.
+
 ## 15. Checkpoint 6 — notifications and release quality
 
 Migration `006_notifications_release_quality` follows the Checkpoint 5 migration
