@@ -270,11 +270,12 @@ demonstrates role boundaries locally; a deployed system still needs session-
 based identity and permission enforcement.
 
 Generating the 15-minute pickup token is the Member's only pickup action and
-does not mutate the Storage aggregate. It remains ordinary `stored` or
-`overdue` custody, and each active Store record has its own token input. A
-successful verification charges accrued overdue fees and changes the record to
-`picked_up`; active and picked-up records are shown separately. Migration
-`007_reconcile_storage_pickup_requests` repairs legacy `pickup_pending` rows.
+does not mutate the Storage aggregate. The Store uses one token input and sees a
+matched-receipt confirm/cancel dialog. Store confirmation creates a persistent
+`pending_member` handoff while the Storage remains `stored` or `overdue`; only
+the Member's subsequent confirmation charges accrued overdue fees and changes
+the record to `picked_up`. Migration `008_storage_pickup_dual_confirmation`
+creates the handoff ledger; active and picked-up records are shown separately.
 
 `docs/external-services.md` is the behavioral-contract entry point for external
 service adapters; TypeScript ports are authoritative for method signatures.

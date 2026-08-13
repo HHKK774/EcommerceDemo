@@ -49,9 +49,11 @@ describe('checkpoint 5 consignment, storage, and verification',()=>{
     await db.updateTable('storages').set({expires_at:'2026-08-12T09:00:00.000Z'}).where('id','=',storage.id).execute();expect((await service.expire()).storages).toBe(1);expect((await service.storages('member-demo'))[0]?.status).toBe('overdue');
     const token=await service.issueToken({memberId:'member-demo',storeId:'store-main',targetType:'storage_pickup',targetId:storage.id,idempotencyKey:'token-storage'});expect(Date.parse(token.expiresAt)-Date.parse(now)).toBe(900000);
     expect((await service.storages('member-demo'))[0]).toMatchObject({status:'overdue',feeMinor:2200,history:expect.not.arrayContaining([expect.objectContaining({action:'request_pickup'})])});
-    const verified=await service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage'});expect(verified.log).toMatchObject({result:'success',amountMinor:2300});expect((await service.storages('member-demo'))[0]).toMatchObject({status:'picked_up',feeMinor:2300,history:expect.arrayContaining([expect.objectContaining({action:'verify_pickup',feeMinor:100})])});
-    expect((await service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage'})).log.result).toBe('success');
-    await expect(service.verify({token:token.token,expectedType:'storage_pickup',storeId:'store-main',verifierId:'staff-manager-main',requestKey:'verify-storage-again'})).rejects.toMatchObject({code:'TOKEN_CONSUMED'});
+    expect(await service.previewStoragePickup({token:token.token,storeId:'store-main',verifierId:'staff-manager-main'})).toMatchObject({id:storage.id,status:'overdue'});expect(await db.selectFrom('storage_pickup_confirmations').selectAll().execute()).toHaveLength(0);
+    const handedOver=await service.storeConfirmStoragePickup({token:token.token,storeId:'store-main',verifierId:'staff-manager-main',requestKey:'store-confirm-storage'});expect(handedOver).toMatchObject({status:'pending_member',storage:{id:storage.id,status:'overdue',pickupConfirmation:{status:'pending_member'}}});
+    expect((await service.storages('member-demo'))[0]?.status).toBe('overdue');
+    const verified=await service.memberConfirmStoragePickup({confirmationId:handedOver.id,memberId:'member-demo',requestKey:'member-confirm-storage'});expect(verified).toMatchObject({status:'confirmed',storage:{status:'picked_up',feeMinor:2300,history:expect.arrayContaining([expect.objectContaining({action:'verify_pickup',feeMinor:100})])}});
+    expect((await service.memberConfirmStoragePickup({confirmationId:handedOver.id,memberId:'member-demo',requestKey:'member-confirm-storage'})).status).toBe('confirmed');
   });
 
   it('audits expired token, wrong store, wrong type, and missing permission failures',async()=>{

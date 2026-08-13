@@ -5,7 +5,8 @@ export type StorageStatus='pending_review'|'stored'|'overdue'|'picked_up'|'rejec
 export type VerificationTargetType='order_pickup'|'consignment_return'|'storage_pickup'|'coupon'|'custom_delivery';
 export interface ItemSnapshot { name:string;size:string;imageUrl:string;note:string;requirement?:Readonly<Record<string,unknown>>;attachments?:readonly string[] }
 export interface ConsignmentView { id:Id;number:string;memberId:Id;storeId:Id;sourceCustomOrderId:Id|null;item:ItemSnapshot;askingPriceMinor:number;commissionBps:number;status:ConsignmentStatus;reviewNote:string|null;expiresAt:string|null;settlement:{saleAmountMinor:number;commissionMinor:number;netMinor:number}|null;history:readonly HistoryView[];createdAt:string }
-export interface StorageView { id:Id;number:string;memberId:Id;storeId:Id;sourceCustomOrderId:Id|null;item:ItemSnapshot;requestedDays:number;feeMinor:number;status:StorageStatus;credentialNumber:string|null;reviewNote:string|null;expiresAt:string|null;renewals:readonly {days:number;feeMinor:number;newExpiresAt:string}[];history:readonly HistoryView[];createdAt:string }
+export interface StorageView { id:Id;number:string;memberId:Id;storeId:Id;sourceCustomOrderId:Id|null;item:ItemSnapshot;requestedDays:number;feeMinor:number;status:StorageStatus;credentialNumber:string|null;reviewNote:string|null;expiresAt:string|null;renewals:readonly {days:number;feeMinor:number;newExpiresAt:string}[];history:readonly HistoryView[];pickupConfirmation:{id:Id;status:'pending_member'|'confirmed';storeConfirmedAt:string}|null;createdAt:string }
+export interface StoragePickupConfirmationView { id:Id;status:'pending_member'|'confirmed';storeConfirmedAt:string;memberConfirmedAt:string|null;storage:StorageView }
 export interface HistoryView { fromStatus:string|null;toStatus:string;action:string;note:string;feeMinor:number;createdAt:string }
 export interface WithdrawalView { id:Id;number:string;amountMinor:number;channel:'wechat'|'alipay';status:'processing'|'succeeded'|'failed';providerRequestId:string|null;availableAt:string|null;createdAt:string }
 export interface VerificationTokenView { id:Id;token:string;hint:string;targetType:VerificationTargetType;targetId:Id;storeId:Id;status:string;expiresAt:string }
@@ -36,6 +37,9 @@ export interface Checkpoint5Repository {
   disposeOverdueStorage(input:{id:Id;staffId:Id;businessKey:string;now:string}):Promise<StorageView>;
   expireStorages(now:string):Promise<number>;
   issueToken(input:{memberId:Id;storeId:Id;targetType:VerificationTargetType;targetId:Id;idempotencyKey:string;now:string}):Promise<VerificationTokenView>;
+  previewStoragePickup(input:{token:string;storeId:Id;verifierId:Id;now:string}):Promise<StorageView>;
+  storeConfirmStoragePickup(input:{token:string;storeId:Id;verifierId:Id;requestKey:string;now:string}):Promise<StoragePickupConfirmationView>;
+  memberConfirmStoragePickup(input:{confirmationId:Id;memberId:Id;requestKey:string;now:string}):Promise<StoragePickupConfirmationView>;
   verify(input:{token:string;expectedType:VerificationTargetType;expectedTargetId?:Id;storeId:Id;verifierId:Id;requestKey:string;now:string}):Promise<{log:VerificationLogView;target:unknown}>;
   logs(input:{requesterId?:Id;storeId?:Id;targetType?:VerificationTargetType;result?:'success'|'failed';from?:string;to?:string}):Promise<readonly VerificationLogView[]>;
 }
@@ -59,6 +63,9 @@ export class Checkpoint5Service {
   renewStorage(input:{id:Id;days:number;businessKey:string}){return this.repository.renewStorage({...input,now:this.clock()})}
   disposeOverdueStorage(input:{id:Id;staffId:Id;businessKey:string}){return this.repository.disposeOverdueStorage({...input,now:this.clock()})}
   issueToken(input:{memberId:Id;storeId:Id;targetType:VerificationTargetType;targetId:Id;idempotencyKey:string}){return this.repository.issueToken({...input,now:this.clock()})}
+  previewStoragePickup(input:{token:string;storeId:Id;verifierId:Id}){return this.repository.previewStoragePickup({...input,now:this.clock()})}
+  storeConfirmStoragePickup(input:{token:string;storeId:Id;verifierId:Id;requestKey:string}){return this.repository.storeConfirmStoragePickup({...input,now:this.clock()})}
+  memberConfirmStoragePickup(input:{confirmationId:Id;memberId:Id;requestKey:string}){return this.repository.memberConfirmStoragePickup({...input,now:this.clock()})}
   verify(input:{token:string;expectedType:VerificationTargetType;expectedTargetId?:Id;storeId:Id;verifierId:Id;requestKey:string}){return this.repository.verify({...input,now:this.clock()})}
   logs(input:{requesterId?:Id;storeId?:Id;targetType?:VerificationTargetType;result?:'success'|'failed';from?:string;to?:string}){return this.repository.logs(input)}
   async exportCsv(input:{requesterId?:Id;storeId?:Id;targetType?:VerificationTargetType;result?:'success'|'failed';from?:string;to?:string}){const rows=await this.logs(input);const esc=(v:unknown)=>`"${String(v??'').replaceAll('"','""')}"`;return ['id,time,type,target,store,verifier,result,failure,amount_minor,member',...rows.map(r=>[r.id,r.createdAt,r.targetType,r.targetId,r.storeId,r.verifierId,r.result,r.failureReason,r.amountMinor,r.memberId].map(esc).join(','))].join('\r\n')+'\r\n'}

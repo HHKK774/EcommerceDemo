@@ -23,6 +23,8 @@ This repo aims to produce a web service with basic e-commerce features. The demo
 - Checkpoint 5 adds consignment/storage policies and lifecycles, custom-work
   snapshot transfer, financial settlement/withdrawal, expiring one-time
   verification, audit/CSV, deterministic payout simulation, APIs, and a minimum UI.
+- Storage pickup uses a unified Store token preview followed by persistent Store
+  confirmation and Member confirmation; only the Member confirmation marks pickup.
 - Checkpoint 6 adds transactional outbox leasing/retry/dead-letter handling,
   member inbox/read state/preferences, reminders, a deterministic WeChat message
   simulator, notification APIs/UI, and executable release-quality checks.

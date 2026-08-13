@@ -145,6 +145,10 @@ Completion record (2026-08-12):
   transition, idempotent retry, finance audit, custom-transfer, and API reload
   cases. Fresh-database and complete gate results are recorded in the final
   Checkpoint 5 task report.
+- Maintenance migration `008_storage_pickup_dual_confirmation` separates Store
+  handoff confirmation from Member receipt confirmation. The Store uses a single
+  token input and confirms a matched-receipt dialog; only the Member's durable,
+  idempotent confirmation advances Storage to `picked_up`.
 
 ## Checkpoint 6 — Notifications and release quality
 

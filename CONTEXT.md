@@ -141,9 +141,10 @@ A Member's request for a Store to retain a completed item for a defined period.
 It tracks review, credential, frozen fee, expiry, renewal, verified pickup, and
 the seven-day overdue grace period. A completed Custom Order can supply its item
 snapshot. Generating the short-lived pickup token is the Member's only pickup
-action and does not mutate the Storage aggregate: the item remains Stored or
-Overdue until a verifier consumes the token, at which point it becomes Picked
-Up.
+action and does not mutate the Storage aggregate. A Store verifier uses the
+single token input to preview the matched receipt, then confirms the handoff.
+The Storage remains Stored or Overdue in `pending_member` handoff state until
+the Member confirms receipt; only that final confirmation makes it Picked Up.
 
 ## Storage Credential
 

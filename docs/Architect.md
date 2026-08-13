@@ -603,25 +603,26 @@ export. A generated token is rendered inside its target record card rather than
 in a shared page footer; the Store view accepts the token as independently
 presented input, matching the cross-user handoff.
 
-### Checkpoint 5 maintenance — token generation is the single pickup action
+### Checkpoint 5 maintenance — two-party pickup confirmation
 
 Generating a 15-minute Storage pickup token is the Member's only pickup action.
 It writes only the expiring `verification_tokens` credential and leaves the
-Storage aggregate in `stored` or `overdue`, so renewal, expiry, overdue handling,
-and the ordinary member card remain available. Successful verification is the
-single transaction that charges any accrued overdue fee, appends
-`storage_history(action=verify_pickup)`, and advances the aggregate directly to
-`picked_up`. The Store UI binds an independent token input to every active
-Storage card; the verification transaction also requires that card's target ID,
-preventing a valid token for one item from being entered against another. Active
-and picked-up records are rendered in separate sections on both role views.
+Storage aggregate in `stored` or `overdue`. The Store uses one token input; a
+read-only preview resolves the matching receipt into a confirm/cancel dialog.
+Store confirmation consumes the one-time token and creates an auditable
+`storage_pickup_confirmations(status=pending_member)` row, but does not update
+the Storage. The Member then sees “确认已从门店取出”. That final, idempotent
+transaction charges any accrued overdue fee, appends
+`storage_history(action=verify_pickup)`, marks the confirmation `confirmed`,
+writes the successful verification log, and advances the Storage to `picked_up`.
+Active and picked-up records remain in separate sections on both role views.
 Migration `007_reconcile_storage_pickup_requests` idempotently restores legacy
 `pickup_pending` rows to `stored` or `overdue` while retaining their histories.
 Verification used a fresh SQLite database with migrate and seed each run twice;
-the ledger contained all eight migrations through `007`, `foreign_key_check`
-returned no violations, and `integrity_check` returned `ok`. The single-action
-pickup maintenance passed typecheck, all 64 tests, production build, the focused
-21-test UI/API/database regression, and localhost production smoke.
+the ledger contained all nine migrations through `008`, `foreign_key_check`
+returned no violations, and `integrity_check` returned `ok`. Typecheck, all 65
+tests, production build, the focused 22-test UI/API/database regression, and
+localhost production smoke passed.
 
 ## 15. Checkpoint 6 — notifications and release quality
 

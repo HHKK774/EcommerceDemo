@@ -59,4 +59,5 @@ export interface Database {
   staff_permissions: { staff_id:string;permission:string;created_at:string };
   verification_tokens: { id:string;token_hash:string;token_hint:string;target_type:string;target_id:string;member_id:string;store_id:string;status:string;idempotency_key:string;expires_at:string;consumed_at:string|null;created_at:string;updated_at:string };
   verification_logs: { id:string;token_id:string|null;token_hint:string;target_type:string|null;target_id:string|null;store_id:string;verifier_id:string;result:string;failure_reason:string|null;amount_minor:number;member_id:string|null;request_key:string;created_at:string };
+  storage_pickup_confirmations: { id:string;token_id:string;storage_id:string;member_id:string;store_id:string;verifier_id:string;status:string;store_request_key:string;member_request_key:string|null;store_confirmed_at:string;member_confirmed_at:string|null;created_at:string;updated_at:string };
 }

@@ -33,11 +33,19 @@ describe('consignment and storage role UI',()=>{
     expect(memberView).not.toContain('/pickup');
   });
 
-  it('gives every active storage its own store verification input',()=>{
-    expect(storeView).toContain('storageVerifierTokens[item.id]');
-    expect(storeView).toContain('verifyStorageToken(item.id)');
-    expect(source).toContain('expectedTargetId:storageId');
-    expect(storeView).not.toContain('核销类型');
+  it('uses one store input and previews the matched receipt before confirmation',()=>{
+    expect(storeView).toContain('统一取出码输入');
+    expect(storeView).toContain('previewStoragePickup()');
+    expect(storeView).toContain('role="dialog"');
+    expect(storeView).toContain('门店确认交接');
+    expect(storeView).toContain('setStoragePickupPreview(null)');
+    expect(storeView).not.toContain('storageVerifierTokens[item.id]');
+  });
+
+  it('requires member confirmation after the store handoff',()=>{
+    expect(memberView).toContain("item.pickupConfirmation?.status==='pending_member'");
+    expect(memberView).toContain('确认已从门店取出');
+    expect(source).toContain('memberConfirmStoragePickup(item)');
   });
 
   it('renders active and picked-up storage records in separate sections',()=>{

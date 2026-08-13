@@ -248,10 +248,10 @@ Excel 打开；当前平面表无需新增 XLSX 依赖。
 边界，真实身份认证仍应由部署环境的会话与权限系统提供。
 
 寄存取出只有“生成取出码”一个会员操作：它只创建 15 分钟有效的核销凭证，不修改
-寄存聚合状态。核销前记录仍显示为正常 `stored` 或 `overdue` 寄存；门店端在每条
-待取出记录内独立输入对应取出码。成功核销后才结算逾期费并持久化为 `picked_up`，
-且待取出与已取出记录分区展示。迁移 `007_reconcile_storage_pickup_requests` 会修复
-旧数据库中的 `pickup_pending` 记录。
+寄存聚合状态。门店端通过统一输入框匹配取出码，弹窗展示对应存单；取消只关闭弹窗，
+确认则写入 `storage_pickup_confirmations(status=pending_member)`，寄存仍保持 `stored`
+或 `overdue`。会员端随后确认已取出，才结算逾期费并持久化为 `picked_up`。迁移
+`008_storage_pickup_dual_confirmation` 创建双确认账本；待取出与已取出记录分区展示。
 
 `docs/external-services.md` 是外部服务 adapter 的行为契约入口；TypeScript port
 是方法签名的权威来源。新增真实 adapter 前必须同时阅读行为契约、port、调用用例和
